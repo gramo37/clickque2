@@ -2,7 +2,8 @@
 
 For photos uploaded before the queue existed (no S3 event will come for them), or after an outage.
 Queues every photo that is pending, failed, stuck in processing, or still `uploading` with its file
-already in storage. Needs the same settings as the API (backend/.env).
+already in storage, leaving alone photos touched in the last 15 minutes. Needs the same settings as
+the API (backend/.env). Admins can do the same from the app: Admin > Processing > Queue photos.
 
     python scripts/enqueue_photos.py              # all event buckets
     python scripts/enqueue_photos.py --bucket 1   # one event bucket
@@ -19,11 +20,8 @@ from app.config import check_env  # noqa: E402
 
 check_env()  # before app.db, which needs DATABASE_URL on import
 
-from sqlalchemy import select, update  # noqa: E402
-
-from app import jobs, storage  # noqa: E402
+from app import requeue  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
-from app.models import Photo, PhotoStatus  # noqa: E402
 
 
 def main() -> None:
@@ -33,21 +31,9 @@ def main() -> None:
     args = ap.parse_args()
 
     with SessionLocal() as db:
-        q = select(Photo.id, Photo.status, Photo.original_key).where(Photo.status != PhotoStatus.ready)
-        if args.bucket:
-            q = q.where(Photo.bucket_id == args.bucket)
-        rows = db.execute(q.order_by(Photo.id)).all()
-        ids = [
-            pid
-            for pid, status, key in rows
-            if status != PhotoStatus.uploading or (key and storage.object_exists(key))
-        ]
-        print(f"{len(rows)} photos not ready, {len(ids)} to queue")
-        if args.dry_run or not ids:
-            return
-        db.execute(update(Photo).where(Photo.id.in_(ids)).values(status=PhotoStatus.pending, error=None))
-        db.commit()
-    print(f"queued {jobs.send_photos(ids)}")
+        res = requeue.requeue(db, bucket_id=args.bucket, dry_run=args.dry_run)
+    verb = "would queue" if args.dry_run else "queued"
+    print(f"{res['considered']} photos unprocessed, {verb} {res['queued']}, {res['missing_file']} never uploaded")
 
 
 if __name__ == "__main__":

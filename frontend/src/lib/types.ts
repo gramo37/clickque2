@@ -145,3 +145,30 @@ export interface UploadSession {
   upload_seconds: number | null
   total_seconds: number | null
 }
+
+export interface AdminAccount {
+  id: number
+  email: string
+  is_active: boolean
+  must_change_password: boolean
+  created_at: string
+}
+
+export interface UnprocessedBucket {
+  bucket_id: number
+  bucket_name: string
+  studio_name: string | null
+  photographer_email: string
+  uploading: number
+  pending: number
+  processing: number
+  failed: number
+  queueable: number
+  oldest_at: string
+}
+
+export interface RequeueResult {
+  considered: number
+  queued: number
+  missing_file: number
+}

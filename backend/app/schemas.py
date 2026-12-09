@@ -137,6 +137,46 @@ class HandledIn(BaseModel):
     value: bool
 
 
+class AdminCreate(BaseModel):
+    email: EmailStr
+
+
+class AdminOut(ORM):
+    id: int
+    email: str
+    is_active: bool
+    must_change_password: bool
+    created_at: datetime
+
+
+class AdminCreated(BaseModel):
+    admin: AdminOut
+    temp_password: str
+
+
+class UnprocessedBucket(BaseModel):
+    bucket_id: int
+    bucket_name: str
+    studio_name: str | None
+    photographer_email: str
+    uploading: int
+    pending: int
+    processing: int
+    failed: int
+    queueable: int  # settled photos the queue button picks up (uploading ones only if their file arrived)
+    oldest_at: datetime
+
+
+class RequeueIn(BaseModel):
+    bucket_id: int | None = None
+
+
+class RequeueOut(BaseModel):
+    considered: int
+    queued: int
+    missing_file: int
+
+
 class AdminStats(BaseModel):
     photographers: int
     active_photographers: int

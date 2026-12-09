@@ -4,8 +4,10 @@ import Shell from './components/Shell'
 import { ToastProvider } from './components/ui'
 import { AuthProvider, homeFor, useAuth } from './lib/auth'
 import type { Role } from './lib/types'
+import AdminAdmins from './pages/admin/Admins'
 import AdminEnquiries from './pages/admin/Enquiries'
 import AdminPhotographers from './pages/admin/Photographers'
+import AdminProcessing from './pages/admin/Processing'
 import AdminUploads from './pages/admin/Uploads'
 import ChangePassword from './pages/ChangePassword'
 import Bookings from './pages/dashboard/Bookings'
@@ -43,7 +45,9 @@ export default function App() {
             <Route element={<Gate role="admin"><Shell variant="admin" /></Gate>}>
               <Route path="/admin" element={<AdminPhotographers />} />
               <Route path="/admin/uploads" element={<AdminUploads />} />
+              <Route path="/admin/processing" element={<AdminProcessing />} />
               <Route path="/admin/enquiries" element={<AdminEnquiries />} />
+              <Route path="/admin/admins" element={<AdminAdmins />} />
             </Route>
             <Route element={<Gate role="photographer"><Shell variant="photographer" /></Gate>}>
               <Route path="/dashboard" element={<Buckets />} />

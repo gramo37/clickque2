@@ -5,9 +5,12 @@ from sqlalchemy.orm import Session, joinedload
 from ..config import get_settings
 from ..db import get_db
 from ..deps import require_admin
-from .. import upload_sessions
+from .. import requeue, upload_sessions
 from ..models import Bucket, Enquiry, Photo, PhotographerProfile, PhotoStatus, Role, UploadSession, User
 from ..schemas import (
+    AdminCreate,
+    AdminCreated,
+    AdminOut,
     AdminStats,
     EnquiryOut,
     HandledIn,
@@ -15,6 +18,9 @@ from ..schemas import (
     PhotographerCreated,
     PhotographerOut,
     PhotographerUpdate,
+    RequeueIn,
+    RequeueOut,
+    UnprocessedBucket,
     UploadSessionOut,
 )
 from ..security import generate_temp_password, hash_password
@@ -155,3 +161,33 @@ def mark_enquiry(enquiry_id: int, body: HandledIn, db: Session = Depends(get_db)
     enquiry.is_handled = body.value
     db.commit()
     return enquiry
+
+
+@router.get("/admins", response_model=list[AdminOut])
+def list_admins(db: Session = Depends(get_db)):
+    return db.scalars(select(User).where(User.role == Role.admin).order_by(User.id)).all()
+
+
+@router.post("/admins", response_model=AdminCreated, status_code=201)
+def create_admin(body: AdminCreate, db: Session = Depends(get_db)):
+    """A new admin gets a temporary password and must change it on first sign-in."""
+    if db.scalar(select(User.id).where(func.lower(User.email) == body.email.lower())):
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
+    temp = generate_temp_password()
+    user = User(email=body.email.lower(), password_hash=hash_password(temp), role=Role.admin, must_change_password=True)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return AdminCreated(admin=AdminOut.model_validate(user), temp_password=temp)
+
+
+@router.get("/processing", response_model=list[UnprocessedBucket])
+def unprocessed_photos(db: Session = Depends(get_db)):
+    """Event buckets with photos that are not ready yet, oldest first."""
+    return requeue.summary(db)
+
+
+@router.post("/processing/requeue", response_model=RequeueOut)
+def requeue_photos(body: RequeueIn, db: Session = Depends(get_db)):
+    """Same as scripts/enqueue_photos.py: send settled unprocessed photos to the processing queue."""
+    return requeue.requeue(db, bucket_id=body.bucket_id)
