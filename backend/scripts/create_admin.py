@@ -19,7 +19,7 @@ check_env(("database_url",))  # before app.db, which needs DATABASE_URL on impor
 
 from sqlalchemy import select  # noqa: E402
 
-from app.db import Base, SessionLocal, engine  # noqa: E402
+from app.db import SessionLocal  # noqa: E402
 from app.models import Role, User  # noqa: E402
 from app.security import hash_password  # noqa: E402
 
@@ -37,7 +37,6 @@ def main() -> None:
     if getpass.getpass("Again: ") != password:
         sys.exit("The passwords don't match.")
 
-    Base.metadata.create_all(engine)  # in case the API hasn't started against this database yet
     with SessionLocal() as db:
         user = db.scalar(select(User).where(User.email == email))
         if user is None:

@@ -10,17 +10,15 @@ from .config import check_env, get_settings
 check_env()
 
 from . import faces, storage  # noqa: E402
-from .db import Base, engine  # noqa: E402
 from .routers import admin, auth, guest, photographer, public  # noqa: E402
 
 log = logging.getLogger("clickque")
 
 
 def init_app_state() -> None:
-    """Check the face models, create missing tables and check the bucket. Idempotent."""
+    """Check the face models and the bucket. Idempotent. Tables come from Script.sql, run by hand."""
     faces.check_models()  # selfie matching needs them
     settings = get_settings()
-    Base.metadata.create_all(engine)
     try:
         storage.check_bucket()
     except Exception as e:  # a storage hiccup shouldn't keep the API down; uploads will show the error

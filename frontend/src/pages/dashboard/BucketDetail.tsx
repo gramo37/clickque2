@@ -290,7 +290,7 @@ function Uploader({ bucketId, room, onBatchDone }: { bucketId: number; room: num
         lastDone = p.done
         onBatchDone()
       }
-    })
+    }, skipped)
     try {
       const final = await handle.current.promise
       setNote(

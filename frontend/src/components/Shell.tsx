@@ -1,4 +1,4 @@
-import { CalendarCheck, Images, Inbox, LogOut, Palette, Users } from 'lucide-react'
+import { CalendarCheck, Images, Inbox, LogOut, Palette, UploadCloud, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
@@ -7,6 +7,7 @@ type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean }
 
 const ADMIN_NAV: NavItem[] = [
   { to: '/admin', label: 'Photographers', icon: <Users size={18} />, end: true },
+  { to: '/admin/uploads', label: 'Uploads', icon: <UploadCloud size={18} /> },
   { to: '/admin/enquiries', label: 'Enquiries', icon: <Inbox size={18} /> },
 ]
 

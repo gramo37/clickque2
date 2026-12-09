@@ -645,6 +645,10 @@ table.table {
   border-top: 1px solid var(--line);
 }
 
+.danger-text {
+  color: var(--danger);
+}
+
 .list-item {
   padding: 16px 20px;
 }

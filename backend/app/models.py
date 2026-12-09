@@ -3,6 +3,7 @@ import secrets
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     DateTime,
     Enum,
@@ -12,7 +13,6 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
-
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -99,11 +99,48 @@ class Bucket(Base):
     photos: Mapped[list["Photo"]] = relationship(back_populates="bucket", cascade="all, delete-orphan")
 
 
+class UploadSession(Base):
+    """One upload a photographer started: what they tried to send, what arrived, and how long it took.
+
+    Timeline: started_at (files chosen) -> upload_finished_at (browser done or stopped)
+    -> processing_finished_at (last of its photos ready or failed, refreshed by every processed photo).
+    """
+
+    __tablename__ = "upload_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    photographer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    bucket_id: Mapped[int | None] = mapped_column(ForeignKey("buckets.id", ondelete="SET NULL"), index=True)
+    bucket_name: Mapped[str] = mapped_column(String(160))  # kept when the bucket is deleted
+
+    # What the photographer tried to upload
+    files_total: Mapped[int] = mapped_column(Integer, default=0)  # photos sent to the uploader
+    skipped_count: Mapped[int] = mapped_column(Integer, default=0)  # chosen files that weren't JPG/PNG/WebP
+    bytes_total: Mapped[int] = mapped_column(BigInteger, default=0)
+
+    # Reported by the browser when the upload ends
+    uploaded_count: Mapped[int] = mapped_column(Integer, default=0)
+    upload_failed_count: Mapped[int] = mapped_column(Integer, default=0)
+    cancelled: Mapped[bool] = mapped_column(Boolean, default=False)
+    error: Mapped[str | None] = mapped_column(Text)
+
+    # Counted from its photos as the processing Lambda finishes them
+    processed_count: Mapped[int] = mapped_column(Integer, default=0)
+    processing_failed_count: Mapped[int] = mapped_column(Integer, default=0)
+
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    upload_finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    processing_finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class Photo(Base):
     __tablename__ = "photos"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     bucket_id: Mapped[int] = mapped_column(ForeignKey("buckets.id", ondelete="CASCADE"), index=True)
+    upload_session_id: Mapped[int | None] = mapped_column(
+        ForeignKey("upload_sessions.id", ondelete="SET NULL"), index=True
+    )
     filename: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(80), default="image/jpeg")
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
@@ -175,6 +212,7 @@ __all__ = [
     "User",
     "PhotographerProfile",
     "Bucket",
+    "UploadSession",
     "Photo",
     "Face",
     "Booking",

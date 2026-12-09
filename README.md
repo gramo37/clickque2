@@ -126,7 +126,9 @@ for selfies, then point the Cloudflare `api` record at the new server. The old A
 `GET https://api.clickque.app/api/health` returns `{"ok":true}`.
 
 The database connection goes through Supabase's transaction pooler (port 6543), which is why `app/db.py` turns off
-prepared statements. Tables are created on startup.
+prepared statements. The API doesn't create tables: run `backend/Script.sql` on the database first
+(`psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f backend/Script.sql`, or paste it into the Supabase SQL editor),
+and again before deploying code that adds a table or column. It skips whatever already exists.
 
 ### 3. App (app.clickque.app)
 
@@ -195,5 +197,4 @@ Logs: CloudWatch log group `/aws/lambda/clickque-photo-processor` (ap-south-1), 
 - Reel generation (shown as "coming soon" on clickque.app)
 - Email to the photographer on new bookings via Resend (marked `TODO` in `backend/app/routers/guest.py`)
 - Rate limiting on the public selfie and form endpoints. Add it at the proxy (e.g. Cloudflare) before launch
-- Database migrations: tables are created on startup. Add Alembic before the first schema change in production
 - HEIC uploads (iPhone originals). Photographers export JPEG today

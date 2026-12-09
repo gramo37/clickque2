@@ -6,10 +6,10 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from .. import jobs, services, storage
+from .. import jobs, services, storage, upload_sessions
 from ..db import get_db
 from ..deps import require_photographer
-from ..models import Booking, Bucket, Face, Photo, PhotoStatus, User
+from ..models import Booking, Bucket, Face, Photo, PhotoStatus, UploadSession, User
 from ..schemas import (
     BookingOut,
     BucketCreate,
@@ -22,6 +22,9 @@ from ..schemas import (
     ProfileUpdate,
     UploadComplete,
     UploadRequest,
+    UploadSessionFinish,
+    UploadSessionOut,
+    UploadSessionStart,
     UploadTarget,
 )
 
@@ -149,10 +152,64 @@ def delete_bucket(bucket_id: int, user: User = Depends(require_photographer), db
 #
 # Browsers upload straight to S3 with presigned PUT URLs, so thousands of
 # full-resolution photos never pass through this server. Flow:
+#   0. POST /upload-sessions when the photographer picks files -> a session that records the attempt
 #   1. POST /uploads with up to 100 file descriptions -> presigned URLs
 #   2. browser PUTs each file; its S3 event starts processing in the Lambda (SQS)
 #   3. POST /uploads/complete with the ids that succeeded -> shows them as pending sooner
+#   4. POST /upload-sessions/{id}/finish with what succeeded, failed or was cancelled
 # A lost step 3 strands nothing: the S3 event from step 2 processes the photo anyway.
+# Processing counts and the session's finish time are filled in by the Lambda (app/upload_sessions.py).
+
+
+def _own_session(db: Session, user: User, session_id: int) -> UploadSession:
+    session = db.get(UploadSession, session_id)
+    if session is None or session.photographer_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Upload not found")
+    return session
+
+
+@router.post("/buckets/{bucket_id}/upload-sessions", response_model=UploadSessionOut, status_code=201)
+def start_upload_session(
+    bucket_id: int, body: UploadSessionStart, user: User = Depends(require_photographer), db: Session = Depends(get_db)
+):
+    bucket = _own_bucket(db, user, bucket_id)
+    session = UploadSession(
+        photographer_id=user.id,
+        bucket_id=bucket.id,
+        bucket_name=bucket.name,
+        files_total=body.files_total,
+        skipped_count=body.skipped_count,
+        bytes_total=body.bytes_total,
+    )
+    db.add(session)
+    db.commit()
+    return upload_sessions.to_out(session)
+
+
+@router.post("/upload-sessions/{session_id}/finish", response_model=UploadSessionOut)
+def finish_upload_session(
+    session_id: int, body: UploadSessionFinish, user: User = Depends(require_photographer), db: Session = Depends(get_db)
+):
+    session = _own_session(db, user, session_id)
+    if session.upload_finished_at is None:  # the first report wins; a repeat changes nothing
+        session.upload_finished_at = datetime.now(timezone.utc)
+        session.uploaded_count = body.uploaded_count
+        session.upload_failed_count = body.upload_failed_count
+        session.cancelled = body.cancelled
+        session.error = body.error
+        db.flush()
+        upload_sessions.refresh(db, session.id)  # the Lambda may already have processed every photo
+        db.commit()
+    return upload_sessions.to_out(session)
+
+
+@router.get("/buckets/{bucket_id}/upload-sessions", response_model=list[UploadSessionOut])
+def list_upload_sessions(bucket_id: int, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    bucket = _own_bucket(db, user, bucket_id)
+    rows = db.scalars(
+        select(UploadSession).where(UploadSession.bucket_id == bucket.id).order_by(UploadSession.id.desc()).limit(50)
+    ).all()
+    return [upload_sessions.to_out(s) for s in rows]
 
 
 @router.post("/buckets/{bucket_id}/uploads", response_model=list[UploadTarget])
@@ -160,6 +217,12 @@ def start_uploads(
     bucket_id: int, body: UploadRequest, user: User = Depends(require_photographer), db: Session = Depends(get_db)
 ):
     bucket = _own_bucket(db, user, bucket_id)
+    session_id = None
+    if body.session_id is not None:
+        session = _own_session(db, user, body.session_id)
+        if session.bucket_id != bucket.id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "This upload belongs to another bucket")
+        session_id = session.id
     current = db.scalar(select(func.count(Photo.id)).where(Photo.bucket_id == bucket.id)) or 0
     limit = user.profile.max_photos_per_bucket
     if current + len(body.files) > limit:
@@ -178,6 +241,7 @@ def start_uploads(
             name = f"{name}.{ext}"
         photo = Photo(
             bucket_id=bucket.id,
+            upload_session_id=session_id,
             filename=f.filename,
             content_type=f.content_type,
             size_bytes=f.size,

@@ -122,3 +122,26 @@ export interface GuestMatch {
   height: number | null
   similarity: number
 }
+
+export interface UploadSession {
+  id: number
+  photographer_id: number
+  studio_name: string | null
+  photographer_email: string | null
+  bucket_id: number | null
+  bucket_name: string
+  files_total: number
+  skipped_count: number
+  bytes_total: number
+  uploaded_count: number
+  upload_failed_count: number
+  cancelled: boolean
+  error: string | null
+  processed_count: number
+  processing_failed_count: number
+  started_at: string
+  upload_finished_at: string | null
+  processing_finished_at: string | null
+  upload_seconds: number | null
+  total_seconds: number | null
+}

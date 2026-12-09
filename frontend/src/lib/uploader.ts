@@ -6,6 +6,7 @@ import { api } from './api'
  * Finished files are confirmed within seconds, so one slow file never holds back the rest,
  * and a refresh mid-upload keeps everything that already arrived.
  * (An upload that reached storage is processed even if it was never confirmed: its S3 event starts it.)
+ * Each run is recorded as an upload session: what was tried, what arrived or failed, and when it ended.
  */
 
 export const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp']
@@ -85,7 +86,12 @@ function put(url: string, file: File, type: string, onBytes: (n: number) => void
   })
 }
 
-export function startUpload(bucketId: number, files: File[], onProgress: (p: UploadProgress) => void): UploadHandle {
+export function startUpload(
+  bucketId: number,
+  files: File[],
+  onProgress: (p: UploadProgress) => void,
+  skipped = 0,
+): UploadHandle {
   const controller = new AbortController()
   const p: UploadProgress = {
     total: files.length,
@@ -141,12 +147,54 @@ export function startUpload(bucketId: number, files: File[], onProgress: (p: Upl
     else if (!confirmTimer) confirmTimer = window.setTimeout(() => void flushConfirm(), CONFIRM_DELAY_MS)
   }
 
+  // Recording the session is best effort: a failure here must never stop the upload itself.
+  let sessionId: number | null = null
+  const finishSession = (error: unknown) => {
+    if (sessionId === null) return
+    const cancelled = (error as Error | null)?.name === 'AbortError'
+    void api(`/api/me/upload-sessions/${sessionId}/finish`, {
+      body: {
+        uploaded_count: p.done,
+        upload_failed_count: p.failed,
+        cancelled,
+        error: error && !cancelled ? String((error as Error).message ?? error).slice(0, 500) : null,
+      },
+    }).catch(() => undefined)
+  }
+
   const promise = (async () => {
+    try {
+      sessionId = (
+        await api<{ id: number }>(`/api/me/buckets/${bucketId}/upload-sessions`, {
+          body: { files_total: files.length, skipped_count: skipped, bytes_total: p.bytesTotal },
+          signal: controller.signal,
+        })
+      ).id
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e
+    }
+    let failure: unknown = null
+    try {
+      await uploadAll()
+    } catch (e) {
+      failure = e
+      throw e
+    } finally {
+      finishSession(failure ?? (controller.signal.aborted ? new DOMException('Aborted', 'AbortError') : null))
+    }
+    onProgress({ ...p })
+    return p
+  })()
+
+  async function uploadAll() {
     for (let i = 0; i < files.length; i += BATCH) {
       if (controller.signal.aborted) break
       const batch = files.slice(i, i + BATCH)
       const targets = await api<Target[]>(`/api/me/buckets/${bucketId}/uploads`, {
-        body: { files: batch.map((f) => ({ filename: f.name, content_type: contentTypeFor(f), size: f.size })) },
+        body: {
+          files: batch.map((f) => ({ filename: f.name, content_type: contentTypeFor(f), size: f.size })),
+          session_id: sessionId,
+        },
         signal: controller.signal,
       })
       let next = 0
@@ -168,9 +216,7 @@ export function startUpload(bucketId: number, files: File[], onProgress: (p: Upl
         await flushConfirm()
       }
     }
-    onProgress({ ...p })
-    return p
-  })()
+  }
 
   return { promise, cancel: () => controller.abort() }
 }

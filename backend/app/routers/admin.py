@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session, joinedload
 from ..config import get_settings
 from ..db import get_db
 from ..deps import require_admin
-from ..models import Bucket, Enquiry, Photo, PhotographerProfile, PhotoStatus, Role, User
+from .. import upload_sessions
+from ..models import Bucket, Enquiry, Photo, PhotographerProfile, PhotoStatus, Role, UploadSession, User
 from ..schemas import (
     AdminStats,
     EnquiryOut,
@@ -14,6 +15,7 @@ from ..schemas import (
     PhotographerCreated,
     PhotographerOut,
     PhotographerUpdate,
+    UploadSessionOut,
 )
 from ..security import generate_temp_password, hash_password
 
@@ -123,6 +125,21 @@ def reset_password(user_id: int, db: Session = Depends(get_db)):
     user.must_change_password = True
     db.commit()
     return PhotographerCreated(photographer=_photographer_out(db, user), temp_password=temp)
+
+
+@router.get("/uploads", response_model=list[UploadSessionOut])
+def list_uploads(photographer_id: int | None = None, limit: int = 200, db: Session = Depends(get_db)):
+    """Every upload photographers started, newest first: what they tried, what arrived, how long it took."""
+    query = (
+        select(UploadSession, PhotographerProfile.studio_name, User.email)
+        .join(User, User.id == UploadSession.photographer_id)
+        .outerjoin(PhotographerProfile, PhotographerProfile.user_id == User.id)
+        .order_by(UploadSession.id.desc())
+        .limit(max(1, min(limit, 500)))
+    )
+    if photographer_id is not None:
+        query = query.where(UploadSession.photographer_id == photographer_id)
+    return [upload_sessions.to_out(s, studio, email) for s, studio, email in db.execute(query).all()]
 
 
 @router.get("/enquiries", response_model=list[EnquiryOut])

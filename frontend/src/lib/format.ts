@@ -17,3 +17,19 @@ export function contrastOn(hex: string): 'light' | 'dark' {
   const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
   return lum > 0.45 ? 'dark' : 'light'
 }
+
+/** 45 s, 3 min 20 s, 1 h 5 min */
+export function formatDuration(seconds: number | null | undefined): string {
+  if (seconds == null) return ''
+  const s = Math.round(seconds)
+  if (s < 60) return `${s} s`
+  if (s < 3600) return `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`
+  const m = Math.round(s / 60)
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024 ** 2) return `${Math.max(1, Math.round(n / 1024))} KB`
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`
+  return `${(n / 1024 ** 3).toFixed(2)} GB`
+}

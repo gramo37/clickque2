@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 
 import cv2
 
-from . import faces, storage
+from . import faces, storage, upload_sessions
 from .db import SessionLocal
 from .models import Face, Photo, PhotoStatus
 
@@ -66,6 +66,13 @@ def process_photo(photo_id: int) -> bool:
         photo.processed_at = datetime.now(timezone.utc)
         ok = photo.status == PhotoStatus.ready
         db.commit()
+        if photo.upload_session_id is not None:
+            try:
+                upload_sessions.refresh(db, photo.upload_session_id)
+                db.commit()
+            except Exception:  # upload stats must never fail the photo or make SQS retry it
+                log.exception("photo %s: could not update upload session %s", photo_id, photo.upload_session_id)
+                db.rollback()
         return ok
     finally:
         db.close()

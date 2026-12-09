@@ -182,6 +182,43 @@ class UploadFile(BaseModel):
 
 class UploadRequest(BaseModel):
     files: list[UploadFile] = Field(min_length=1, max_length=100)
+    session_id: int | None = None
+
+
+class UploadSessionStart(BaseModel):
+    files_total: int = Field(ge=0, le=1_000_000)
+    skipped_count: int = Field(default=0, ge=0, le=1_000_000)
+    bytes_total: int = Field(ge=0)
+
+
+class UploadSessionFinish(BaseModel):
+    uploaded_count: int = Field(ge=0)
+    upload_failed_count: int = Field(ge=0)
+    cancelled: bool = False
+    error: str | None = Field(default=None, max_length=500)
+
+
+class UploadSessionOut(ORM):
+    id: int
+    photographer_id: int
+    studio_name: str | None = None
+    photographer_email: str | None = None
+    bucket_id: int | None
+    bucket_name: str
+    files_total: int
+    skipped_count: int
+    bytes_total: int
+    uploaded_count: int
+    upload_failed_count: int
+    cancelled: bool
+    error: str | None
+    processed_count: int
+    processing_failed_count: int
+    started_at: datetime
+    upload_finished_at: datetime | None
+    processing_finished_at: datetime | None
+    upload_seconds: float | None = None  # started -> browser finished
+    total_seconds: float | None = None  # started -> last photo processed
 
 
 class UploadTarget(BaseModel):

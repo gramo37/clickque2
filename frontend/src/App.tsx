@@ -6,6 +6,7 @@ import { AuthProvider, homeFor, useAuth } from './lib/auth'
 import type { Role } from './lib/types'
 import AdminEnquiries from './pages/admin/Enquiries'
 import AdminPhotographers from './pages/admin/Photographers'
+import AdminUploads from './pages/admin/Uploads'
 import ChangePassword from './pages/ChangePassword'
 import Bookings from './pages/dashboard/Bookings'
 import Branding from './pages/dashboard/Branding'
@@ -41,6 +42,7 @@ export default function App() {
             <Route path="/e/:slug" element={<GuestPage />} />
             <Route element={<Gate role="admin"><Shell variant="admin" /></Gate>}>
               <Route path="/admin" element={<AdminPhotographers />} />
+              <Route path="/admin/uploads" element={<AdminUploads />} />
               <Route path="/admin/enquiries" element={<AdminEnquiries />} />
             </Route>
             <Route element={<Gate role="photographer"><Shell variant="photographer" /></Gate>}>
