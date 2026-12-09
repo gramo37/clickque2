@@ -3,7 +3,6 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
 
 from .config import check_env, get_settings
 
@@ -11,16 +10,14 @@ from .config import check_env, get_settings
 check_env()
 
 from . import faces, storage  # noqa: E402
-from .db import Base, SessionLocal, engine  # noqa: E402
-from .models import Role, User  # noqa: E402
+from .db import Base, engine  # noqa: E402
 from .routers import admin, auth, guest, photographer, public  # noqa: E402
-from .security import hash_password  # noqa: E402
 
 log = logging.getLogger("clickque")
 
 
 def init_app_state() -> None:
-    """Create tables and the first admin. Idempotent."""
+    """Check the face models, create missing tables and check the bucket. Idempotent."""
     faces.check_models()  # selfie matching needs them
     settings = get_settings()
     Base.metadata.create_all(engine)
@@ -28,19 +25,6 @@ def init_app_state() -> None:
         storage.check_bucket()
     except Exception as e:  # a storage hiccup shouldn't keep the API down; uploads will show the error
         log.warning("Could not reach the photos bucket %s: %s", settings.s3_bucket, e)
-    with SessionLocal() as db:
-        email = settings.admin_email.lower()
-        if not db.scalar(select(User.id).where(User.email == email)):
-            db.add(
-                User(
-                    email=email,
-                    password_hash=hash_password(settings.admin_password),
-                    role=Role.admin,
-                    must_change_password=False,
-                )
-            )
-            db.commit()
-            log.info("Created admin account %s", email)
 
 
 @asynccontextmanager

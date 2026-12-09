@@ -39,6 +39,7 @@ python -m venv .venv
 pip install -r requirements.txt
 python scripts/download_models.py
 cp .env.example .env               # fill in every Required value
+python scripts/create_admin.py you@example.com   # once: your admin account (asks for a password)
 uvicorn app.main:app --reload --port 8000
 
 # Dashboard + guest pages
@@ -56,7 +57,7 @@ If something isn't set up, the API refuses to start and lists each missing setti
 Locally, S3 and SQS use your AWS credentials (an AWS profile or `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`)
 with the `ClickQuePhotosAccess` policy.
 
-Sign in at http://localhost:5173/login with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `backend/.env`.
+Sign in at http://localhost:5173/login with the admin email and password you just created.
 
 ## Configuration (backend/.env)
 
@@ -66,7 +67,6 @@ All variables are in `backend/.env.example`.
 | --- | --- |
 | `DATABASE_URL` | Postgres URL (Supabase pooler) |
 | `JWT_SECRET` | Long random string. Changing it signs everyone out |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | First admin account, created if missing |
 | `FRONTEND_URL` | Base URL for guest links and QR codes, e.g. `https://app.clickque.app` |
 | `CORS_ORIGINS` | Frontend and marketing-site origins, comma-separated |
 | `S3_BUCKET`, `S3_REGION` | Photos bucket (stack output `BucketName`) and its region |
@@ -106,12 +106,15 @@ that's its instance role. Anywhere else, use an IAM user with the policy and set
 ### 2. API (api.clickque.app)
 
 `backend/.env.production` (gitignored) holds the production settings: the Supabase URL for `clickque2`, a generated
-`JWT_SECRET`, the first admin's password, the bucket and the queue URL. Copy it to the server as `.env`, then:
+`JWT_SECRET`, the bucket and the queue URL. Copy it to the server as `.env`, then:
 
 ```bash
 docker build -t clickque-api ./backend
 docker run -d --name clickque-api --restart unless-stopped --env-file .env -p 127.0.0.1:8000:8000 clickque-api
+docker exec -it clickque-api python scripts/create_admin.py you@example.com   # once, if the database has no admin yet
 ```
+
+Run `create_admin.py` again with an existing admin's email to set a new password.
 
 Building on your laptop instead of the server? Match the server's CPU and copy the image over:
 `docker build --platform linux/arm64 -t clickque-api ./backend` (Graviton, e.g. t4g; use `linux/amd64` for t3),
@@ -123,7 +126,7 @@ for selfies, then point the Cloudflare `api` record at the new server. The old A
 `GET https://api.clickque.app/api/health` returns `{"ok":true}`.
 
 The database connection goes through Supabase's transaction pooler (port 6543), which is why `app/db.py` turns off
-prepared statements. Tables are created on startup, and the admin account is created on first start.
+prepared statements. Tables are created on startup.
 
 ### 3. App (app.clickque.app)
 

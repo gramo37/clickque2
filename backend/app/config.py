@@ -19,8 +19,6 @@ class Settings(BaseSettings):
     # Required: check_env() refuses to start while any of these is empty.
     database_url: str = ""
     jwt_secret: str = ""
-    admin_email: str = ""
-    admin_password: str = ""
     frontend_url: str = ""
     cors_origins: str = ""
     s3_bucket: str = ""
@@ -51,8 +49,6 @@ def get_settings() -> Settings:
 API_ENV = {
     "database_url": "Postgres connection string, e.g. the Supabase pooler URL (postgresql://...)",
     "jwt_secret": "long random string that signs logins: python -c \"import secrets; print(secrets.token_urlsafe(48))\"",
-    "admin_email": "email of the first admin account, created on first start",
-    "admin_password": "password of the first admin account",
     "frontend_url": "base URL of the app for guest links and QR codes, e.g. https://app.clickque.app",
     "cors_origins": "comma-separated origins allowed to call the API, e.g. https://app.clickque.app,https://clickque.app",
     "s3_bucket": "photos bucket: the BucketName output of `cd infra; npm run deploy:photos`",
