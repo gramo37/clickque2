@@ -1,0 +1,25 @@
+{
+  "name": "clickque-infra",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit",
+    "cdk": "cdk",
+    "synth": "cdk synth --quiet",
+    "deploy:web": "cdk deploy ClickQue-Web",
+    "deploy:app": "cdk deploy ClickQue-App",
+    "deploy:photos": "cdk deploy ClickQue-Photos",
+    "publish:web": "node publish.mjs web",
+    "publish:app": "node publish.mjs app"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "aws-cdk": "^2.1149.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.6.0"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.278.0",
+    "constructs": "^10.8.1"
+  }
+}

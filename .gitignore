@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.db
+backend/.env
+backend/.env.production
+backend/models/
+frontend/.env
+node_modules/
+dist/
+cdk.out/
+*.log
+.env.local
+.impeccable/

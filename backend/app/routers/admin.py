@@ -1,0 +1,140 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, joinedload
+
+from ..config import get_settings
+from ..db import get_db
+from ..deps import require_admin
+from ..models import Bucket, Enquiry, Photo, PhotographerProfile, PhotoStatus, Role, User
+from ..schemas import (
+    AdminStats,
+    EnquiryOut,
+    HandledIn,
+    PhotographerCreate,
+    PhotographerCreated,
+    PhotographerOut,
+    PhotographerUpdate,
+)
+from ..security import generate_temp_password, hash_password
+
+router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
+
+CONFIG_FIELDS = ("max_buckets", "max_photos_per_bucket", "link_expiry_days")
+
+
+def _photographer_out(db: Session, user: User) -> PhotographerOut:
+    p = user.profile
+    bucket_count = db.scalar(select(func.count(Bucket.id)).where(Bucket.photographer_id == user.id)) or 0
+    photo_count = (
+        db.scalar(
+            select(func.count(Photo.id))
+            .join(Bucket, Bucket.id == Photo.bucket_id)
+            .where(Bucket.photographer_id == user.id, Photo.status != PhotoStatus.uploading)
+        )
+        or 0
+    )
+    return PhotographerOut(
+        id=user.id,
+        email=user.email,
+        is_active=user.is_active,
+        must_change_password=user.must_change_password,
+        created_at=user.created_at,
+        studio_name=p.studio_name,
+        contact_name=p.contact_name,
+        phone=p.phone,
+        max_buckets=p.max_buckets,
+        max_photos_per_bucket=p.max_photos_per_bucket,
+        link_expiry_days=p.link_expiry_days,
+        bucket_count=bucket_count,
+        photo_count=photo_count,
+    )
+
+
+def _get_photographer(db: Session, user_id: int) -> User:
+    user = db.scalar(
+        select(User).options(joinedload(User.profile)).where(User.id == user_id, User.role == Role.photographer)
+    )
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Photographer not found")
+    return user
+
+
+@router.get("/stats", response_model=AdminStats)
+def stats(db: Session = Depends(get_db)):
+    is_p = User.role == Role.photographer
+    return AdminStats(
+        photographers=db.scalar(select(func.count(User.id)).where(is_p)) or 0,
+        active_photographers=db.scalar(select(func.count(User.id)).where(is_p, User.is_active)) or 0,
+        buckets=db.scalar(select(func.count(Bucket.id))) or 0,
+        photos=db.scalar(select(func.count(Photo.id)).where(Photo.status != PhotoStatus.uploading)) or 0,
+        open_enquiries=db.scalar(select(func.count(Enquiry.id)).where(Enquiry.is_handled.is_(False))) or 0,
+    )
+
+
+@router.get("/photographers", response_model=list[PhotographerOut])
+def list_photographers(db: Session = Depends(get_db)):
+    users = db.scalars(
+        select(User).options(joinedload(User.profile)).where(User.role == Role.photographer).order_by(User.id.desc())
+    ).all()
+    return [_photographer_out(db, u) for u in users]
+
+
+@router.post("/photographers", response_model=PhotographerCreated, status_code=201)
+def create_photographer(body: PhotographerCreate, db: Session = Depends(get_db)):
+    if db.scalar(select(User.id).where(func.lower(User.email) == body.email.lower())):
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists")
+    s = get_settings()
+    temp = generate_temp_password()
+    user = User(email=body.email.lower(), password_hash=hash_password(temp), role=Role.photographer)
+    user.profile = PhotographerProfile(
+        studio_name=body.studio_name,
+        contact_name=body.contact_name,
+        phone=body.phone,
+        public_email=body.email.lower(),
+        max_buckets=body.max_buckets if body.max_buckets is not None else s.default_max_buckets,
+        max_photos_per_bucket=body.max_photos_per_bucket or s.default_max_photos_per_bucket,
+        link_expiry_days=body.link_expiry_days or s.default_link_expiry_days,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return PhotographerCreated(photographer=_photographer_out(db, user), temp_password=temp)
+
+
+@router.patch("/photographers/{user_id}", response_model=PhotographerOut)
+def update_photographer(user_id: int, body: PhotographerUpdate, db: Session = Depends(get_db)):
+    user = _get_photographer(db, user_id)
+    data = body.model_dump(exclude_unset=True)
+    if "is_active" in data:
+        user.is_active = data.pop("is_active")
+    for key, value in data.items():
+        if key in CONFIG_FIELDS and value is None:
+            continue
+        setattr(user.profile, key, value)
+    db.commit()
+    return _photographer_out(db, user)
+
+
+@router.post("/photographers/{user_id}/reset-password", response_model=PhotographerCreated)
+def reset_password(user_id: int, db: Session = Depends(get_db)):
+    user = _get_photographer(db, user_id)
+    temp = generate_temp_password()
+    user.password_hash = hash_password(temp)
+    user.must_change_password = True
+    db.commit()
+    return PhotographerCreated(photographer=_photographer_out(db, user), temp_password=temp)
+
+
+@router.get("/enquiries", response_model=list[EnquiryOut])
+def list_enquiries(db: Session = Depends(get_db)):
+    return db.scalars(select(Enquiry).order_by(Enquiry.created_at.desc())).all()
+
+
+@router.patch("/enquiries/{enquiry_id}", response_model=EnquiryOut)
+def mark_enquiry(enquiry_id: int, body: HandledIn, db: Session = Depends(get_db)):
+    enquiry = db.get(Enquiry, enquiry_id)
+    if enquiry is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Enquiry not found")
+    enquiry.is_handled = body.value
+    db.commit()
+    return enquiry

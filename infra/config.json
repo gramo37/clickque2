@@ -1,0 +1,25 @@
+{
+  "web": {
+    "host": "clickque.app",
+    "redirectHosts": [
+      "www.clickque.app"
+    ]
+  },
+  "app": {
+    "host": "app.clickque.app"
+  },
+  "photos": {
+    "region": "ap-south-1",
+    "corsOrigins": [
+      "https://app.clickque.app",
+      "http://localhost:5173"
+    ],
+    "processing": {
+      "_note": "Lambda photo processing. maxConcurrency stays under the account's Lambda limit in this region (10 by default); raise both together.",
+      "memoryMb": 1536,
+      "timeoutSeconds": 60,
+      "maxConcurrency": 8,
+      "databaseUrlParameter": "/clickque/database-url"
+    }
+  }
+}

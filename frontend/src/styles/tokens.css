@@ -1,0 +1,186 @@
+/* The only file that holds raw color values. Components use these tokens.
+   Same world as clickque.app: a photo-lab print envelope.
+   Kraft back pages for the page, cream order slips for cards, the yellow envelope for the topbar,
+   lab red for primary actions. Light = daylight counter, dark = night lab. */
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/archivo.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --font-display: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --display-stretch: 88%;
+
+  /* Lab materials (same values as clickque.app/tokens.css) */
+  --packet: #f6c900;
+  --packet-deep: #e8b800;
+  --packet-edge: #d6a700;
+  --packet-ink: #1a1505;
+  --packet-ink-2: #4a3d0a;
+  --lab-red: #c81e14;
+  --lab-red-hover: #a8170f;
+  --red-ink: #c81e14;
+  --red-on-kraft: #8f1209;
+  --on-red: #ffffff;
+  --kraft: #c49a64;
+  --kraft-ink: #241809;
+  --kraft-ink-2: #3f2c14;
+  --kraft-rule: #9a7443;
+  --slip: #fbf8f0;
+  --slip-2: #f1ebde;
+  --slip-ink: #1b1a17;
+  --slip-ink-2: #5d5a52;
+  --slip-ink-3: #6b665a;
+  --slip-rule: #d6d0c2;
+  --field: #ffffff;
+  --field-line: #bdb6a6;
+  --hand-ink: #1d2f7a;
+
+  /* Page level: text sits on kraft */
+  --bg: var(--kraft);
+  --text: var(--kraft-ink);
+  --text-2: var(--kraft-ink-2);
+  --text-3: var(--kraft-ink-2);
+  --link: var(--red-on-kraft);
+  --line: var(--kraft-rule);
+
+  /* Raised surfaces are order slips; app.css switches the text tokens inside them */
+  --surface: var(--slip);
+  --surface-2: var(--slip-2);
+  --surface-line: var(--slip-rule);
+
+  --accent: var(--lab-red);
+  --accent-hover: var(--lab-red-hover);
+  --on-accent: var(--on-red);
+  --accent-soft: var(--packet);
+  --on-accent-soft: var(--packet-ink);
+  --focus: var(--hand-ink);
+  --selection: #f6c900;
+  --on-selection: #1a1505;
+
+  --success: #1f6b37;
+  --success-soft: #e1eedc;
+  --warning: #8a5200;
+  --warning-soft: #f8e9c4;
+  --danger: #b42318;
+  --danger-soft: #f7dfd9;
+
+  --shadow-sm: 0 1px 2px rgb(40 28 0 / 0.12), 0 2px 6px rgb(40 28 0 / 0.1);
+  --shadow-md: 0 2px 4px rgb(40 28 0 / 0.18), 0 10px 24px rgb(40 28 0 / 0.22);
+  --shadow-lg: 0 2px 6px rgb(40 28 0 / 0.14), 0 18px 40px rgb(40 28 0 / 0.2);
+  --scrim: rgb(36 24 9 / 0.55);
+  --photo-bg: #e9e2d2;
+  --overlay-text: #ffffff;
+  --overlay-bg: rgb(0 0 0 / 0.55);
+  /* QR codes stay black on white in both themes so every scanner reads them */
+  --qr-bg: #ffffff;
+  --qr-fg: #000000;
+  /* Text on a photographer brand color, chosen by contrast at runtime */
+  --ink-on-light: #111111;
+  --ink-on-dark: #ffffff;
+  --viewer-bg: #0b0b0c;
+  /* ClickQue mark: tile and check swap in dark mode */
+  --mark-tile: #1d1a17;
+  --mark-check: #f3ede3;
+  --mark-accent: #e8a33d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --packet: #30280b;
+    --packet-deep: #110e06;
+    --packet-edge: #4a3d10;
+    --packet-ink: #f6d33a;
+    --packet-ink-2: #d9c07a;
+    --lab-red: #c8231c;
+    --lab-red-hover: #b01d16;
+    --red-ink: #ff5b4a;
+    --red-on-kraft: #ff5b4a;
+    --kraft: #1c1710;
+    --kraft-ink: #eadcc0;
+    --kraft-ink-2: #b9a582;
+    --kraft-rule: #4a3d29;
+    --slip: #26221b;
+    --slip-2: #302b22;
+    --slip-ink: #f1ebdd;
+    --slip-ink-2: #b5ad9c;
+    --slip-ink-3: #9a927f;
+    --slip-rule: #433c30;
+    --field: #1b1813;
+    --field-line: #5a5243;
+    --hand-ink: #a9bdff;
+
+    --focus: #f6d33a;
+    --selection: #e5392d;
+    --on-selection: #ffffff;
+
+    --success: #6cc68a;
+    --success-soft: #16291c;
+    --warning: #e3a43c;
+    --warning-soft: #2e2311;
+    --danger: #f07167;
+    --danger-soft: #331a18;
+
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 2px 6px rgb(0 0 0 / 0.35);
+    --shadow-md: 0 2px 4px rgb(0 0 0 / 0.45), 0 10px 24px rgb(0 0 0 / 0.5);
+    --shadow-lg: 0 2px 6px rgb(0 0 0 / 0.45), 0 18px 40px rgb(0 0 0 / 0.55);
+    --scrim: rgb(0 0 0 / 0.65);
+    --photo-bg: #2a261f;
+    --mark-tile: #f3ede3;
+    --mark-check: #1d1a17;
+  }
+}
+
+/* The guest gallery is white-label: it wears the photographer's brand, not the lab's.
+   It keeps a neutral palette and the system font. */
+.guest {
+  --font-display: var(--font-body);
+  --display-stretch: 100%;
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #f1f1ee;
+  --surface-line: #e4e4e0;
+  --text: #1b1c1d;
+  --text-2: #5d6064;
+  --text-3: #8a8d91;
+  --line: #e4e4e0;
+  --link: #0d7a6f;
+  --accent: #0d7a6f;
+  --accent-hover: #0a655c;
+  --accent-soft: #e2f1ee;
+  --on-accent: #ffffff;
+  --focus: #0d7a6f;
+  --shadow-sm: 0 1px 2px rgb(16 18 20 / 0.06), 0 1px 3px rgb(16 18 20 / 0.08);
+  --shadow-md: 0 4px 12px rgb(16 18 20 / 0.08), 0 1px 3px rgb(16 18 20 / 0.06);
+  --shadow-lg: 0 16px 40px rgb(16 18 20 / 0.16), 0 2px 8px rgb(16 18 20 / 0.08);
+  --photo-bg: #e9e9e5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .guest {
+    --bg: #111213;
+    --surface: #1a1b1d;
+    --surface-2: #232427;
+    --surface-line: #2d2f32;
+    --text: #ececea;
+    --text-2: #a9abae;
+    --text-3: #7c7f83;
+    --line: #2d2f32;
+    --link: #2bb3a3;
+    --accent: #2bb3a3;
+    --accent-hover: #43c4b4;
+    --accent-soft: #15302d;
+    --on-accent: #08201d;
+    --focus: #43c4b4;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-md: 0 4px 12px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3);
+    --shadow-lg: 0 16px 40px rgb(0 0 0 / 0.6);
+    --photo-bg: #232427;
+  }
+}

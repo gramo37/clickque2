@@ -1,0 +1,1080 @@
+/* ClickQue marketing site: the photo-lab print packet. Colours come from tokens.css only.
+   Paper, kraft and stamp ink are raster textures (img/tex-*), laid over token colours. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 16px;
+  -webkit-text-size-adjust: 100%;
+  scrollbar-color: var(--kraft-rule) var(--kraft);
+}
+
+body {
+  margin: 0;
+  font: 16px/1.55 var(--font-body);
+  color: var(--text);
+  background: var(--kraft);
+  -webkit-font-smoothing: antialiased;
+  caret-color: var(--red-ink);
+}
+
+::selection {
+  background: var(--selection);
+  color: var(--on-selection);
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  font-stretch: 88%;
+  margin: 0;
+  text-wrap: balance;
+}
+
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.wrap {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+@media (min-width: 768px) {
+  .wrap {
+    padding: 0 32px;
+  }
+}
+
+.i {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.skip {
+  position: absolute;
+  left: 16px;
+  top: -64px;
+  z-index: 10;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--slip);
+  color: var(--slip-ink);
+}
+
+.skip:focus {
+  top: 16px;
+}
+
+/* ---------- Materials ---------- */
+
+/* Paper and kraft: a mid-grey grain tile blended over the token colour, so both themes keep the grain. */
+.paper {
+  background-color: var(--packet);
+  background-image: url('img/tex-paper.jpg');
+  background-size: 512px;
+  background-blend-mode: overlay;
+}
+
+.kraft {
+  background-color: var(--kraft);
+  background-image: url('img/tex-kraft.jpg');
+  background-size: 640px;
+  background-blend-mode: overlay;
+  color: var(--kraft-ink);
+}
+
+/* Rubber-stamp ink: the ink texture masks whatever is stamped */
+.inked {
+  -webkit-mask: url('img/tex-ink.png') center / cover;
+  mask: url('img/tex-ink.png') center / cover;
+}
+
+/* Slips are torn off a pad: a perforated top edge. The wrapper carries the shadow so the holes stay see-through. */
+.slip-shadow {
+  filter: drop-shadow(0 2px 3px var(--slip-shade)) drop-shadow(0 14px 22px var(--slip-shade-far));
+}
+
+.slip {
+  background: var(--slip);
+  color: var(--slip-ink);
+  border-radius: 0 0 12px 12px;
+  -webkit-mask: radial-gradient(circle at 50% 0, transparent 5px, #000 5.5px) top / 18px 100% repeat-x;
+  mask: radial-gradient(circle at 50% 0, transparent 5px, #000 5.5px) top / 18px 100% repeat-x;
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 8px;
+  font: 700 17px/1.2 var(--font-display);
+  font-stretch: 92%;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms ease-out, transform 150ms ease-out;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn-red {
+  background: var(--lab-red);
+  color: var(--on-red);
+}
+
+@media (hover: hover) {
+  .btn-red:hover {
+    background: var(--lab-red-hover);
+  }
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.btn-block {
+  width: 100%;
+}
+
+/* ---------- Mark ---------- */
+
+.mark {
+  width: 32px;
+  height: 32px;
+}
+
+.mark-tile {
+  fill: var(--mark-tile);
+}
+
+.mark-shoe {
+  fill: var(--mark-accent);
+}
+
+.mark-ring {
+  stroke: var(--mark-accent);
+}
+
+.mark-check {
+  stroke: var(--mark-check);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 800 22px/1 var(--font-display);
+  font-stretch: 90%;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+/* ---------- Nav (printed inside the envelope) ---------- */
+
+.nav {
+  background: var(--packet-deep);
+  color: var(--packet-ink);
+}
+
+.nav-inner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 72px;
+}
+
+.nav-links {
+  display: none;
+  gap: 4px;
+  margin-left: 24px;
+}
+
+.nav-links a,
+.nav-signin {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 150ms ease-out;
+}
+
+.nav-signin {
+  display: none;
+  margin-left: auto;
+}
+
+.nav-cta {
+  margin-left: auto;
+  min-height: 44px;
+  padding: 8px 16px;
+  font-size: 16px;
+}
+
+@media (hover: hover) {
+  .nav-links a:hover,
+  .nav-signin:hover {
+    background: var(--packet-edge);
+  }
+}
+
+@media (min-width: 860px) {
+  .nav-links,
+  .nav-signin {
+    display: flex;
+  }
+  /* On wide screens the order slip carries the call to action */
+  .nav-cta {
+    display: none;
+  }
+}
+
+/* ---------- The packet (first viewport) ---------- */
+
+.packet {
+  background: var(--packet-deep);
+  color: var(--packet-ink);
+}
+
+/* Prints sticking out of the envelope's pocket */
+.pocket {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  padding-top: 12px;
+  margin-bottom: -44px;
+}
+
+.print {
+  margin: 0 -12px;
+  width: clamp(120px, 34vw, 208px);
+  flex: none;
+  padding: clamp(5px, 0.7vw, 9px);
+  background: var(--print-border);
+  border-radius: 2px;
+  box-shadow: var(--shadow-print);
+  transform: rotate(var(--r));
+  transform-origin: 50% 100%;
+}
+
+.print img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  background: var(--print-bg);
+}
+
+.print:nth-child(n + 4) {
+  display: none;
+}
+
+@media (min-width: 600px) {
+  .print:nth-child(n + 4) {
+    display: block;
+  }
+  .print {
+    width: clamp(110px, 17vw, 208px);
+  }
+}
+
+/* The envelope front: full width, square-cornered paper, side seams of the glued gussets */
+.envelope {
+  position: relative;
+  z-index: 2;
+  padding-bottom: 24px;
+  box-shadow: var(--shadow-lip);
+}
+
+.envelope::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--packet);
+  background-image: url('img/tex-paper.jpg');
+  background-size: 512px;
+  background-blend-mode: overlay;
+}
+
+.seam {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.seam path {
+  fill: none;
+  stroke: var(--packet-edge);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.envelope-inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.face {
+  position: relative;
+  padding: 72px 4px 32px;
+}
+
+.face-brand {
+  display: none;
+  font: 800 22px/1 var(--font-display);
+  font-stretch: 90%;
+  letter-spacing: -0.02em;
+  text-align: right;
+  color: var(--packet-ink);
+}
+
+.face-brand span {
+  display: block;
+  margin-top: 6px;
+  font: 600 12px/1.3 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--packet-ink-2);
+}
+
+.face h1 {
+  max-width: 15ch;
+  font-size: clamp(2.6rem, 6.4vw, 5.75rem);
+  font-weight: 850;
+  font-stretch: 80%;
+  line-height: 0.95;
+  letter-spacing: -0.015em;
+  word-spacing: 0.1em;
+  color: var(--red-ink);
+}
+
+.lede {
+  max-width: 52ch;
+  margin-top: 20px;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--packet-ink);
+}
+
+.stamp {
+  display: inline-block;
+  margin-top: 24px;
+  padding: 10px 14px;
+  border: 3px solid var(--stamp);
+  border-radius: 8px;
+  font: 800 15px/1.05 var(--font-display);
+  font-stretch: 75%;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--stamp);
+  transform: rotate(-8deg);
+  -webkit-mask: url('img/tex-ink.png') center / cover;
+  mask: url('img/tex-ink.png') center / cover;
+}
+
+/* Order slip */
+.order-wrap {
+  position: relative;
+  z-index: 3;
+  margin: 0 4px;
+}
+
+.order {
+  padding: 24px 20px 20px;
+}
+
+.slip-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 4px;
+  border-bottom: 2px solid var(--slip-ink);
+  font: 800 18px/1.2 var(--font-display);
+  font-stretch: 85%;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--red-ink);
+}
+
+.slip-title span {
+  font: 600 12px/1 var(--font-body);
+  letter-spacing: 0.08em;
+  color: var(--slip-ink-2);
+}
+
+/* A ruled table, as printed on the lab's order pad */
+.slip-rows {
+  margin: 0;
+}
+
+.slip-rows div {
+  display: grid;
+  grid-template-columns: 8em 1fr;
+  align-items: stretch;
+  border-bottom: 1px solid var(--slip-rule);
+}
+
+.slip-rows dt {
+  padding: 10px 10px 10px 0;
+  border-right: 1px solid var(--slip-rule);
+  font-size: 13px;
+  color: var(--slip-ink-2);
+}
+
+.slip-rows dd {
+  margin: 0;
+  padding: 6px 0 6px 12px;
+  align-self: center;
+}
+
+.hand {
+  font-family: var(--font-hand);
+  font-size: 17px;
+  color: var(--hand-ink);
+}
+
+[data-count] {
+  font-variant-numeric: tabular-nums;
+}
+
+.slip-tick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.slip-tick .i {
+  color: var(--hand-ink);
+  stroke-width: 3;
+}
+
+.order .btn {
+  width: 100%;
+}
+
+.slip-note {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--slip-ink-2);
+  text-align: center;
+}
+
+.sample-note {
+  margin-top: 20px;
+  font-size: 13px;
+  color: var(--packet-ink-2);
+}
+
+@media (min-width: 960px) {
+  .pocket {
+    justify-content: flex-start;
+    padding: 24px 32px 0 72px;
+    margin-bottom: -88px;
+  }
+  .envelope {
+    padding-bottom: 32px;
+  }
+  .envelope-inner {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    column-gap: 48px;
+  }
+  .face {
+    padding: 128px 0 40px 40px;
+  }
+  .face-brand {
+    display: block;
+    position: absolute;
+    top: 40px;
+    right: 0;
+  }
+  .stamp {
+    position: absolute;
+    margin: 0;
+    right: 8px;
+    bottom: 40px;
+    padding: 14px 18px;
+    font-size: 22px;
+    border-width: 4px;
+  }
+  .order-wrap {
+    margin: -112px 0 0;
+    transform: rotate(1.5deg);
+  }
+  .order {
+    padding: 28px 24px 24px;
+  }
+  .sample-note {
+    margin-top: 8px;
+  }
+}
+
+/* Deal: prints come out of the pocket one by one */
+@media (prefers-reduced-motion: no-preference) {
+  .js .print {
+    animation: deal 250ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(150ms + var(--i) * 110ms);
+  }
+  @keyframes deal {
+    from {
+      transform: translateY(70%) rotate(0deg);
+    }
+    to {
+      transform: translateY(0) rotate(var(--r));
+    }
+  }
+}
+
+/* ---------- Kraft back pages ---------- */
+
+.kraft h2,
+.contents h2 {
+  font-size: clamp(2rem, 4.4vw, 3.5rem);
+  font-weight: 800;
+  font-stretch: 82%;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  word-spacing: 0.06em;
+}
+
+.problem {
+  padding: 80px 0 64px;
+}
+
+.problem-inner {
+  display: grid;
+  gap: 40px;
+  align-items: center;
+}
+
+.problem-copy {
+  max-width: 560px;
+}
+
+.problem-copy p {
+  margin-top: 20px;
+  font-size: 17px;
+  color: var(--kraft-ink-2);
+}
+
+.problem-copy .problem-turn {
+  font: 800 22px/1.3 var(--font-display);
+  font-stretch: 88%;
+  color: var(--red-on-kraft);
+}
+
+/* A contact sheet of the whole event, with one guest's frame circled in grease pencil */
+.sheet {
+  position: relative;
+  padding: 12px;
+  background: var(--sheet);
+  border-radius: 2px;
+  box-shadow: var(--shadow-slip);
+  transform: rotate(-1.5deg);
+}
+
+.sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 4px;
+}
+
+.sheet-grid span {
+  aspect-ratio: 4 / 5;
+  background: var(--print-bg) center / cover;
+  filter: grayscale(1) contrast(0.95);
+  opacity: 0.75;
+}
+
+.sheet-grid span.hit {
+  filter: none;
+  opacity: 1;
+}
+
+.grease {
+  position: absolute;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.grease path {
+  fill: none;
+  stroke: var(--lab-red);
+  stroke-width: 5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  -webkit-mask: url('img/tex-ink.png') center / 60%;
+  mask: url('img/tex-ink.png') center / 60%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .js .grease path {
+    stroke-dashoffset: 1;
+    transition: stroke-dashoffset 600ms cubic-bezier(0.65, 0, 0.35, 1) 200ms;
+  }
+  .js .sheet.in .grease path {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (min-width: 900px) {
+  .problem {
+    padding: 112px 0 88px;
+  }
+  .problem-inner {
+    grid-template-columns: 1fr 1.05fr;
+    gap: 64px;
+  }
+  .sheet-grid {
+    grid-template-columns: repeat(10, 1fr);
+  }
+}
+
+/* How it works: instructions printed on the back of the envelope */
+.how {
+  padding: 24px 0 88px;
+}
+
+.how-inner {
+  display: grid;
+  gap: 32px;
+  padding-top: 48px;
+  border-top: 2px solid var(--kraft-ink);
+}
+
+.instructions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--kraft-rule);
+}
+
+.instructions li {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 16px;
+  align-items: start;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--kraft-rule);
+}
+
+.num {
+  font: 900 64px/0.85 var(--font-display);
+  font-stretch: 70%;
+  color: var(--red-on-kraft);
+  -webkit-mask: url('img/tex-ink.png') center / 240%;
+  mask: url('img/tex-ink.png') center / 240%;
+}
+
+.instructions h3 {
+  font-size: 26px;
+  font-weight: 800;
+  font-stretch: 85%;
+  letter-spacing: -0.01em;
+}
+
+.instructions p {
+  max-width: 52ch;
+  margin-top: 6px;
+  color: var(--kraft-ink-2);
+}
+
+@media (min-width: 900px) {
+  .how-inner {
+    grid-template-columns: 1fr 1.6fr;
+    gap: 64px;
+  }
+  .instructions li {
+    grid-template-columns: 96px 1fr;
+    gap: 24px;
+    padding: 28px 0;
+  }
+  .num {
+    font-size: 96px;
+  }
+}
+
+/* ---------- What's in the packet: the back of the envelope, an order form ---------- */
+
+.contents {
+  padding: 88px 0;
+  color: var(--packet-ink);
+}
+
+.contents-inner {
+  display: grid;
+  gap: 48px;
+  align-items: center;
+}
+
+.phone {
+  justify-self: center;
+  width: min(300px, 82vw);
+  padding: 10px;
+  background: var(--phone-body);
+  border-radius: 40px;
+  box-shadow: var(--shadow-slip);
+  transform: rotate(-2deg);
+}
+
+.phone-screen {
+  padding: 20px 14px 16px;
+  background: var(--phone-screen);
+  color: var(--phone-text);
+  border-radius: 31px;
+}
+
+.phone-studio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--phone-rule);
+}
+
+.phone-studio strong {
+  display: block;
+  font-size: 14px;
+}
+
+.phone-studio small {
+  display: block;
+  font-size: 12px;
+  color: var(--phone-text-2);
+}
+
+.studio-logo {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--studio-brand);
+  color: var(--on-studio);
+  font: 800 16px/1 var(--font-display);
+}
+
+.phone-found {
+  margin: 14px 0 10px;
+  font: 800 19px/1.15 var(--font-display);
+  font-stretch: 88%;
+}
+
+.phone-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.phone-grid img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 4px;
+  background: var(--print-bg);
+}
+
+.phone-book {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  min-height: 44px;
+  border-radius: 8px;
+  background: var(--studio-brand);
+  color: var(--on-studio);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.contents h2 {
+  color: var(--red-ink);
+}
+
+.contents-lede {
+  max-width: 52ch;
+  margin-top: 16px;
+  font-size: 17px;
+  color: var(--packet-ink);
+}
+
+.ticks {
+  list-style: none;
+  margin: 28px 0 0;
+  padding: 0;
+  max-width: 620px;
+  border-top: 2px solid var(--packet-ink);
+}
+
+.ticks li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--packet-rule);
+}
+
+.box {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 2px solid var(--packet-ink);
+  border-radius: 2px;
+}
+
+.box .i {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  left: 2px;
+  top: -8px;
+  color: var(--hand-ink);
+  stroke-width: 3;
+  transform: rotate(-6deg);
+}
+
+.ticks .soon {
+  color: var(--packet-ink-2);
+}
+
+.ticks em {
+  margin-left: auto;
+  flex: none;
+  padding: 4px 10px;
+  border: 2px solid var(--red-ink);
+  border-radius: 4px;
+  color: var(--red-ink);
+  font: 800 12px/1.2 var(--font-display);
+  font-style: normal;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transform: rotate(-3deg);
+}
+
+@media (min-width: 900px) {
+  .contents {
+    padding: 120px 0;
+  }
+  .contents-inner {
+    grid-template-columns: 340px 1fr;
+    gap: 88px;
+  }
+}
+
+/* ---------- Counter slip (enquiry) ---------- */
+
+.counter {
+  padding: 88px 0 96px;
+}
+
+.counter-inner {
+  display: grid;
+  gap: 40px;
+  align-items: start;
+}
+
+.counter-copy p {
+  max-width: 44ch;
+  margin-top: 20px;
+  font-size: 17px;
+  color: var(--kraft-ink-2);
+}
+
+.counter-copy .counter-privacy {
+  font-size: 14px;
+}
+
+.counter-slip {
+  padding: 32px 20px 24px;
+  display: grid;
+  gap: 16px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.field label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.opt {
+  font-weight: 400;
+  color: var(--slip-ink-2);
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--slip-ink);
+  font: 16px/1.4 var(--font-body);
+  transition: border-color 150ms ease-out;
+}
+
+.field textarea {
+  resize: vertical;
+  min-height: 96px;
+}
+
+.field input:focus,
+.field textarea:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  border-color: var(--focus);
+}
+
+.field ::placeholder {
+  color: var(--slip-ink-2);
+}
+
+.field-row {
+  display: grid;
+  gap: 16px;
+}
+
+.hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.form-status:empty {
+  display: none;
+}
+
+.form-status {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.form-status.error {
+  color: var(--danger);
+}
+
+.form-status.success {
+  color: var(--success);
+}
+
+@media (min-width: 600px) {
+  .field-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .counter-slip {
+    padding: 40px 32px 32px;
+  }
+}
+
+@media (min-width: 960px) {
+  .counter {
+    padding: 120px 0;
+  }
+  .counter-inner {
+    grid-template-columns: 1fr 520px;
+    gap: 88px;
+  }
+  .counter-wrap {
+    transform: rotate(-1deg);
+  }
+}
+
+/* ---------- Footer ---------- */
+
+.footer {
+  color: var(--kraft-ink-2);
+  border-top: 2px solid var(--kraft-ink);
+  font-size: 14px;
+}
+
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  min-height: 80px;
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+
+.footer .brand {
+  margin-right: auto;
+  font-size: 18px;
+  color: var(--kraft-ink);
+}
+
+.footer .mark {
+  width: 26px;
+  height: 26px;
+}
+
+.footer-signin {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--kraft-ink);
+}

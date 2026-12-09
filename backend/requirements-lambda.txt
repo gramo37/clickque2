@@ -1,0 +1,7 @@
+# Only what photo processing needs (app/lambda_handler.py). The API image uses requirements.txt.
+sqlalchemy>=2.0
+psycopg[binary]>=3.2
+pydantic-settings>=2.4
+boto3>=1.35
+opencv-python-headless>=4.10
+numpy>=2.0

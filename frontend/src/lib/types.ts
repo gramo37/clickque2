@@ -1,0 +1,124 @@
+export type Role = 'admin' | 'photographer'
+
+export interface User {
+  id: number
+  email: string
+  role: Role
+  must_change_password: boolean
+}
+
+export interface Profile {
+  studio_name: string
+  contact_name: string | null
+  tagline: string | null
+  phone: string | null
+  public_email: string | null
+  website: string | null
+  instagram: string | null
+  brand_color: string
+  logo_url: string | null
+  max_buckets: number
+  max_photos_per_bucket: number
+  link_expiry_days: number
+}
+
+export interface Photographer {
+  id: number
+  email: string
+  is_active: boolean
+  must_change_password: boolean
+  created_at: string
+  studio_name: string
+  contact_name: string | null
+  phone: string | null
+  max_buckets: number
+  max_photos_per_bucket: number
+  link_expiry_days: number
+  bucket_count: number
+  photo_count: number
+}
+
+export interface Enquiry {
+  id: number
+  name: string
+  email: string
+  phone: string | null
+  studio: string | null
+  message: string | null
+  is_handled: boolean
+  created_at: string
+}
+
+export interface AdminStats {
+  photographers: number
+  active_photographers: number
+  buckets: number
+  photos: number
+  open_enquiries: number
+}
+
+export interface Bucket {
+  id: number
+  name: string
+  event_date: string | null
+  slug: string
+  share_url: string
+  created_at: string
+  expires_at: string
+  is_expired: boolean
+  photo_count: number
+  ready_count: number
+  pending_count: number
+  failed_count: number
+  cover_url: string | null
+}
+
+export interface PhotoItem {
+  id: number
+  filename: string
+  status: 'pending' | 'processing' | 'ready' | 'failed'
+  face_count: number
+  thumb_url: string | null
+  error: string | null
+}
+
+export interface Booking {
+  id: number
+  name: string
+  email: string | null
+  phone: string | null
+  event_type: string | null
+  event_date: string | null
+  message: string | null
+  is_contacted: boolean
+  created_at: string
+  bucket_name: string | null
+}
+
+export interface GuestBranding {
+  studio_name: string
+  tagline: string | null
+  phone: string | null
+  public_email: string | null
+  website: string | null
+  instagram: string | null
+  brand_color: string
+  logo_url: string | null
+}
+
+export interface GuestEvent {
+  name: string
+  event_date: string | null
+  photo_count: number
+  branding: GuestBranding
+}
+
+export interface GuestMatch {
+  id: number
+  thumb_url: string
+  web_url: string
+  download_url: string
+  width: number | null
+  height: number | null
+  similarity: number
+}

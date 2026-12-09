@@ -1,0 +1,20 @@
+{
+  "Records": [
+    {
+      "messageId": "3f2a5c1e-0b7d-4c8e-9a6f-1d2e3f4a5b6c",
+      "receiptHandle": "MessageReceiptHandle",
+      "body": "{\"Service\":\"Amazon S3\",\"Event\":\"s3:TestEvent\",\"Time\":\"1970-01-01T00:00:00.000Z\",\"Bucket\":\"example-bucket\",\"RequestId\":\"EXAMPLE123456789\",\"HostId\":\"EXAMPLE\"}",
+      "attributes": {
+        "ApproximateReceiveCount": "1",
+        "SentTimestamp": "1523232000000",
+        "SenderId": "123456789012",
+        "ApproximateFirstReceiveTimestamp": "1523232000001"
+      },
+      "messageAttributes": {},
+      "md5OfBody": "8474a9cbe217fe420a9ecf513b37d7e8",
+      "eventSource": "aws:sqs",
+      "eventSourceARN": "arn:aws:sqs:us-east-1:123456789012:MyQueue",
+      "awsRegion": "us-east-1"
+    }
+  ]
+}

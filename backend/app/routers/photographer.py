@@ -1,0 +1,308 @@
+import re
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy.orm import Session
+
+from .. import jobs, services, storage
+from ..db import get_db
+from ..deps import require_photographer
+from ..models import Booking, Bucket, Face, Photo, PhotoStatus, User
+from ..schemas import (
+    BookingOut,
+    BucketCreate,
+    BucketOut,
+    BucketUpdate,
+    HandledIn,
+    PhotoOut,
+    PhotoPage,
+    ProfileOut,
+    ProfileUpdate,
+    UploadComplete,
+    UploadRequest,
+    UploadTarget,
+)
+
+router = APIRouter(prefix="/api/me", tags=["photographer"])
+
+ALLOWED_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
+LOGO_MAX_BYTES = 2 * 1024 * 1024
+
+
+def _own_bucket(db: Session, user: User, bucket_id: int) -> Bucket:
+    bucket = db.get(Bucket, bucket_id)
+    if bucket is None or bucket.photographer_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Bucket not found")
+    return bucket
+
+
+def _safe_name(name: str) -> str:
+    base = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("._") or "photo"
+    return base[-120:]
+
+
+# ---------- Profile & branding ----------
+
+
+@router.get("/profile", response_model=ProfileOut)
+def get_profile(user: User = Depends(require_photographer)):
+    return services.profile_out(user.profile)
+
+
+@router.patch("/profile", response_model=ProfileOut)
+def update_profile(body: ProfileUpdate, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    for key, value in body.model_dump(exclude_unset=True).items():
+        if key in ("studio_name", "brand_color") and not value:
+            continue
+        setattr(user.profile, key, value)
+    db.commit()
+    return services.profile_out(user.profile)
+
+
+@router.post("/profile/logo", response_model=ProfileOut)
+async def upload_logo(
+    file: UploadFile = File(...),
+    user: User = Depends(require_photographer),
+    db: Session = Depends(get_db),
+):
+    if file.content_type not in ALLOWED_TYPES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Use a JPG, PNG or WebP image")
+    data = await file.read()
+    if len(data) > LOGO_MAX_BYTES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Logo must be under 2 MB")
+    key = f"logos/{user.id}/{uuid.uuid4().hex}.{ALLOWED_TYPES[file.content_type]}"
+    storage.put_bytes(key, data, file.content_type)
+    user.profile.logo_key = key
+    db.commit()
+    return services.profile_out(user.profile)
+
+
+@router.delete("/profile/logo", response_model=ProfileOut)
+def remove_logo(user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    user.profile.logo_key = None
+    db.commit()
+    return services.profile_out(user.profile)
+
+
+# ---------- Buckets ----------
+
+
+@router.get("/buckets", response_model=list[BucketOut])
+def list_buckets(user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    buckets = db.scalars(
+        select(Bucket).where(Bucket.photographer_id == user.id).order_by(Bucket.created_at.desc())
+    ).all()
+    counts = services.bucket_counts(db, [b.id for b in buckets])
+    return [services.bucket_out(db, b, user.profile, counts[b.id]) for b in buckets]
+
+
+@router.post("/buckets", response_model=BucketOut, status_code=201)
+def create_bucket(body: BucketCreate, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    existing = db.scalar(select(func.count(Bucket.id)).where(Bucket.photographer_id == user.id)) or 0
+    limit = user.profile.max_buckets
+    if existing >= limit:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"Your plan allows {limit} bucket{'s' if limit != 1 else ''}. Delete one or contact ClickQue to raise the limit.",
+        )
+    bucket = Bucket(photographer_id=user.id, name=body.name.strip(), event_date=body.event_date or None)
+    db.add(bucket)
+    db.commit()
+    db.refresh(bucket)
+    return services.bucket_out(db, bucket, user.profile)
+
+
+@router.get("/buckets/{bucket_id}", response_model=BucketOut)
+def get_bucket(bucket_id: int, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    return services.bucket_out(db, _own_bucket(db, user, bucket_id), user.profile)
+
+
+@router.patch("/buckets/{bucket_id}", response_model=BucketOut)
+def update_bucket(
+    bucket_id: int, body: BucketUpdate, user: User = Depends(require_photographer), db: Session = Depends(get_db)
+):
+    bucket = _own_bucket(db, user, bucket_id)
+    for key, value in body.model_dump(exclude_unset=True).items():
+        if key == "name" and not value:
+            continue
+        setattr(bucket, key, (value or None) if key == "event_date" else value)
+    db.commit()
+    return services.bucket_out(db, bucket, user.profile)
+
+
+@router.delete("/buckets/{bucket_id}", status_code=204)
+def delete_bucket(bucket_id: int, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    bucket = _own_bucket(db, user, bucket_id)
+    db.execute(update(Booking).where(Booking.bucket_id == bucket.id).values(bucket_id=None))
+    db.execute(delete(Face).where(Face.bucket_id == bucket.id))
+    db.execute(delete(Photo).where(Photo.bucket_id == bucket.id))
+    db.delete(bucket)
+    db.commit()
+    services.forget_bucket(bucket_id)
+    for prefix in storage.bucket_prefixes(bucket_id):
+        storage.delete_prefix(prefix)
+
+
+# ---------- Uploads ----------
+#
+# Browsers upload straight to S3/R2 with presigned PUT URLs, so thousands of
+# full-resolution photos never pass through this server. Flow:
+#   1. POST /uploads with up to 100 file descriptions -> presigned URLs
+#   2. browser PUTs each file
+#   3. POST /uploads/complete with the ids that succeeded -> queued for the face worker
+# With SQS_QUEUE_URL set, the S3 event from step 2 starts processing on its own; step 3 then only
+# makes the photo visible sooner, and a lost step 3 no longer strands the photo.
+
+
+@router.post("/buckets/{bucket_id}/uploads", response_model=list[UploadTarget])
+def start_uploads(
+    bucket_id: int, body: UploadRequest, user: User = Depends(require_photographer), db: Session = Depends(get_db)
+):
+    bucket = _own_bucket(db, user, bucket_id)
+    current = db.scalar(select(func.count(Photo.id)).where(Photo.bucket_id == bucket.id)) or 0
+    limit = user.profile.max_photos_per_bucket
+    if current + len(body.files) > limit:
+        room = max(limit - current, 0)
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"This bucket can hold {limit} photos and has room for {room} more.",
+        )
+    photos = []
+    for f in body.files:
+        if f.content_type not in ALLOWED_TYPES:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"{f.filename}: only JPG, PNG and WebP are supported")
+        name = _safe_name(f.filename)
+        ext = ALLOWED_TYPES[f.content_type]
+        if not name.lower().endswith(("." + ext, ".jpeg")):
+            name = f"{name}.{ext}"
+        photo = Photo(
+            bucket_id=bucket.id,
+            filename=f.filename,
+            content_type=f.content_type,
+            size_bytes=f.size,
+            original_key="",  # needs the photo id, set after the flush below
+            status=PhotoStatus.uploading,
+        )
+        db.add(photo)
+        photos.append((photo, name))
+    db.flush()
+    for photo, name in photos:
+        photo.original_key = storage.upload_key(bucket.id, photo.id, uuid.uuid4().hex, name)
+    photos = [photo for photo, _ in photos]
+    db.commit()
+    return [
+        UploadTarget(
+            photo_id=p.id,
+            filename=p.filename,
+            content_type=p.content_type,
+            url=storage.presign_put(p.original_key, p.content_type),
+        )
+        for p in photos
+    ]
+
+
+@router.post("/buckets/{bucket_id}/uploads/complete")
+def complete_uploads(
+    bucket_id: int, body: UploadComplete, user: User = Depends(require_photographer), db: Session = Depends(get_db)
+):
+    bucket = _own_bucket(db, user, bucket_id)
+    result = db.execute(
+        update(Photo)
+        .where(Photo.bucket_id == bucket.id, Photo.id.in_(body.photo_ids), Photo.status == PhotoStatus.uploading)
+        .values(status=PhotoStatus.pending)
+    )
+    db.commit()
+    return {"queued": result.rowcount}
+
+
+@router.get("/buckets/{bucket_id}/photos", response_model=PhotoPage)
+def list_photos(
+    bucket_id: int,
+    offset: int = 0,
+    limit: int = 60,
+    user: User = Depends(require_photographer),
+    db: Session = Depends(get_db),
+):
+    bucket = _own_bucket(db, user, bucket_id)
+    limit = max(1, min(limit, 200))
+    visible = (Photo.bucket_id == bucket.id, Photo.status != PhotoStatus.uploading)
+    total = db.scalar(select(func.count(Photo.id)).where(*visible)) or 0
+    photos = db.scalars(select(Photo).where(*visible).order_by(Photo.id.desc()).offset(offset).limit(limit)).all()
+    return PhotoPage(
+        total=total,
+        items=[
+            PhotoOut(
+                id=p.id,
+                filename=p.filename,
+                status=p.status.value,
+                face_count=p.face_count,
+                thumb_url=storage.presign_get(p.thumb_key) if p.thumb_key else None,
+                error=p.error,
+            )
+            for p in photos
+        ],
+    )
+
+
+@router.post("/buckets/{bucket_id}/retry-failed")
+def retry_failed(bucket_id: int, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    bucket = _own_bucket(db, user, bucket_id)
+    stuck = [Photo.status == PhotoStatus.failed]
+    if jobs.enabled():
+        # A Lambda that crashed (timeout, out of memory) on its last try leaves the photo in `processing`.
+        cutoff = datetime.now(timezone.utc) - timedelta(minutes=15)
+        stuck.append((Photo.status == PhotoStatus.processing) & (Photo.processed_at < cutoff))
+    ids = list(db.scalars(select(Photo.id).where(Photo.bucket_id == bucket.id, or_(*stuck))).all())
+    if ids:
+        db.execute(update(Photo).where(Photo.id.in_(ids)).values(status=PhotoStatus.pending, error=None))
+    db.commit()
+    if ids and jobs.enabled():
+        jobs.send_photos(ids)
+    return {"queued": len(ids)}
+
+
+@router.delete("/photos/{photo_id}", status_code=204)
+def delete_photo(photo_id: int, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    photo = db.get(Photo, photo_id)
+    if photo is None or photo.bucket.photographer_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo not found")
+    keys = [k for k in (photo.original_key, photo.web_key, photo.thumb_key) if k]
+    bucket_id = photo.bucket_id
+    db.delete(photo)
+    db.commit()
+    services.forget_bucket(bucket_id)
+    client = storage.internal_client()
+    for key in keys:
+        try:
+            client.delete_object(Bucket=storage.bucket_name(), Key=key)
+        except Exception:
+            pass
+
+
+# ---------- Bookings ----------
+
+
+@router.get("/bookings", response_model=list[BookingOut])
+def list_bookings(user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    rows = db.execute(
+        select(Booking, Bucket.name)
+        .outerjoin(Bucket, Bucket.id == Booking.bucket_id)
+        .where(Booking.photographer_id == user.id)
+        .order_by(Booking.created_at.desc())
+    ).all()
+    return [BookingOut.model_validate(b).model_copy(update={"bucket_name": name}) for b, name in rows]
+
+
+@router.patch("/bookings/{booking_id}", response_model=BookingOut)
+def mark_booking(
+    booking_id: int, body: HandledIn, user: User = Depends(require_photographer), db: Session = Depends(get_db)
+):
+    booking = db.get(Booking, booking_id)
+    if booking is None or booking.photographer_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Booking not found")
+    booking.is_contacted = body.value
+    db.commit()
+    return booking
+
