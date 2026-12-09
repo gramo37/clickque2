@@ -13,13 +13,9 @@ for _prefix in ("postgres://", "postgresql://"):
         _url = "postgresql+psycopg://" + _url[len(_prefix):]
         break
 
-if _url.startswith("sqlite"):
-    _connect_args = {"check_same_thread": False}
-else:
-    # Poolers in transaction mode (Supabase port 6543, PgBouncer) can't keep server-side
-    # prepared statements between queries, so don't let psycopg create them.
-    _connect_args = {"prepare_threshold": None}
-engine = create_engine(_url, connect_args=_connect_args, pool_pre_ping=True)
+# Poolers in transaction mode (Supabase port 6543, PgBouncer) can't keep server-side
+# prepared statements between queries, so don't let psycopg create them.
+engine = create_engine(_url, connect_args={"prepare_threshold": None}, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

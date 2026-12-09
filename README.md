@@ -3,17 +3,17 @@
 Guests find their own event photos with a selfie, instead of scrolling a Drive folder of thousands.
 
 ```
-backend/        FastAPI API + face worker (Python)
+backend/        FastAPI API + photo-processing Lambda (Python)
 frontend/       React app: admin portal, photographer dashboard, guest gallery (/e/:slug)
 clickque.app/   Static marketing site with the enquiry form
-infra/          AWS CDK: hosting for clickque.app and app.clickque.app, and the photo bucket
+infra/          AWS CDK: hosting for clickque.app and app.clickque.app, the photo bucket and its processing queue
 ```
 
 ## How it works
 
 1. **Admin** (you) adds a photographer at `/admin` and gets a temporary password to send them. You set each photographer's limits: max buckets, max photos per bucket, guest-link expiry in days, and whether the account is active.
-2. **Photographer** signs in, is made to change the temp password, sets their branding (logo, color, contact details), creates a bucket per event and drops in thousands of photos. The browser uploads straight to S3/R2 using presigned URLs, so photos never pass through the API server.
-3. **Face worker** picks up each uploaded photo, makes a 1600px web copy and a 480px thumbnail, and stores a 128-number face embedding for every face it finds.
+2. **Photographer** signs in, is made to change the temp password, sets their branding (logo, color, contact details), creates a bucket per event and drops in thousands of photos. The browser uploads straight to S3 using presigned URLs, so photos never pass through the API server.
+3. **Processing Lambda** picks up each uploaded photo (S3 event -> SQS -> Lambda), makes a 1600px web copy and a 480px thumbnail, and stores a 128-number face embedding for every face it finds.
 4. **Guest** opens the link or QR, takes a selfie and gets their photos. The selfie is matched in memory and never stored. Photos load a few at a time in best-match order, so the first ones appear while the rest download. A **Book** button saves a booking request to the photographer's dashboard.
 5. **clickque.app** contact form saves enquiries, which you see at `/admin/enquiries`.
 
@@ -21,61 +21,57 @@ infra/          AWS CDK: hosting for clickque.app and app.clickque.app, and the 
 
 Runs on our own server with no external API: OpenCV **YuNet** (face detection, MIT license) and **SFace** (face embeddings, Apache-2.0). Both licenses allow commercial use. InsightFace's pretrained models were avoided because they are licensed for non-commercial research only.
 
-- About 0.1–0.2 s per photo on one CPU core, so 3,000 photos take about 5–10 minutes with 2 worker threads. Raise `WORKER_THREADS`, or run more `worker.py` processes. On Postgres, several workers can share the queue safely.
+- About 0.1–0.2 s per photo on one CPU core. The Lambda processes up to `photos.processing.maxConcurrency` photos at once (`infra/config.json`).
 - Matching compares the selfie with every face in the bucket in memory. That takes a few milliseconds even for 20,000 faces.
 - `FACE_MATCH_THRESHOLD` (default `0.40`): raise it if guests see strangers' photos, lower it if they miss photos of themselves. In testing, two photos of the same person scored 0.80, and different people scored 0.13–0.24.
 - The engine lives in `backend/app/faces.py`. To swap it, keep `detect_faces()` and `embed_selfie()` returning L2-normalised vectors.
 
 ## Run locally
 
-Needs Python 3.12+, Node 20+, and Docker (for Postgres and MinIO, a local S3).
+The local API uses the production services (Postgres, the S3 bucket and the SQS + Lambda stack), so deploy
+the photos stack first (Deploying, step 1). Needs Python 3.12+ and Node 20+.
 
-```bash
-# 1. Postgres + MinIO
-docker compose up -d postgres minio
-
-# 2. API + face worker
+```powershell
+# API
 cd backend
 python -m venv .venv
-.venv/Scripts/activate            # Windows; on macOS/Linux: source .venv/bin/activate
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env              # then edit secrets
 python scripts/download_models.py
+cp .env.example .env               # fill in every Required value
 uvicorn app.main:app --reload --port 8000
-python worker.py                  # in a second terminal
-#   or set RUN_WORKER_IN_API=true in .env to run both in one process
 
-# 3. Dashboard + guest pages
+# Dashboard + guest pages
 cd frontend
 cp .env.example .env
 npm install
-npm run dev                       # http://localhost:5173
+npm run dev                        # http://localhost:5173
 
-# 4. Marketing site
+# Marketing site
 cd clickque.app
-python -m http.server 8080        # http://localhost:8080
+python -m http.server 8080         # http://localhost:8080
 ```
 
-Sign in at http://localhost:5173/login with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `backend/.env`. That admin account is created on first start.
+If something isn't set up, the API refuses to start and lists each missing setting with where to get it.
+Locally, S3 and SQS use your AWS credentials (an AWS profile or `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`)
+with the `ClickQuePhotosAccess` policy.
 
-No Docker? Set `DATABASE_URL=sqlite:///./clickque.db` for the database. You still need an S3-compatible store: a free Cloudflare R2 bucket works.
-
-Run the whole backend in Docker: `docker compose --profile full up --build`.
+Sign in at http://localhost:5173/login with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `backend/.env`.
 
 ## Configuration (backend/.env)
 
+All variables are in `backend/.env.example`.
+
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | Postgres (`postgresql+psycopg://…`) or SQLite |
+| `DATABASE_URL` | Postgres URL (Supabase pooler) |
 | `JWT_SECRET` | Long random string. Changing it signs everyone out |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | First admin account, created if missing |
 | `FRONTEND_URL` | Base URL for guest links and QR codes, e.g. `https://app.clickque.app` |
 | `CORS_ORIGINS` | Frontend and marketing-site origins, comma-separated |
-| `S3_ENDPOINT` | S3/R2/MinIO endpoint the server uses |
-| `S3_PUBLIC_ENDPOINT` | Endpoint used in browser URLs (same as above unless the server reaches storage on a private hostname) |
-| `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` | Storage credentials (`S3_REGION=auto` for R2) |
-| `FACE_MATCH_THRESHOLD` | See above |
-| `RUN_WORKER_IN_API`, `WORKER_THREADS` | Where and how fast faces are indexed |
+| `S3_BUCKET`, `S3_REGION` | Photos bucket (stack output `BucketName`) and its region |
+| `SQS_QUEUE_URL` | Processing queue (stack output `QueueUrl`) |
+| `FACE_MATCH_THRESHOLD` | Optional, see above |
 
 ## Deploying
 
@@ -105,18 +101,16 @@ npm run deploy:photos
 ```
 
 Attach the output `ApiPolicyArn` (managed policy `ClickQuePhotosAccess`) to the identity the API server runs as. On EC2,
-that's its instance role, and you can leave the S3 keys in `.env` empty. Anywhere else, use an IAM user with the policy and fill in
-`S3_ACCESS_KEY` / `S3_SECRET_KEY`.
+that's its instance role. Anywhere else, use an IAM user with the policy and set `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`.
 
 ### 2. API (api.clickque.app)
 
 `backend/.env.production` (gitignored) holds the production settings: the Supabase URL for `clickque2`, a generated
-`JWT_SECRET`, the first admin's password, and the bucket. Copy it to the server as `.env`, then:
+`JWT_SECRET`, the first admin's password, the bucket and the queue URL. Copy it to the server as `.env`, then:
 
 ```bash
 docker build -t clickque-api ./backend
 docker run -d --name clickque-api --restart unless-stopped --env-file .env -p 127.0.0.1:8000:8000 clickque-api
-docker run -d --name clickque-worker --restart unless-stopped --env-file .env clickque-api python worker.py
 ```
 
 Building on your laptop instead of the server? Match the server's CPU and copy the image over:
@@ -171,14 +165,14 @@ npm run publish:app         # frontend
 npm run publish:web         # marketing site
 ```
 
-Backend: rebuild and push the API image, then `docker compose up -d` on the server.
+Backend: rebuild the API image, then replace the `clickque-api` container on the server.
 Photo processing (Lambda): `npm run deploy:photos` rebuilds and ships it.
 
 ### Photo processing in production (SQS + Lambda)
 
 Browsers upload originals to `uploads/{bucket}/{photo}_...`. Each upload fires an S3 event into the SQS queue
 `clickque-photo-processing`, and the Lambda `clickque-photo-processor` (arm64, `backend/Dockerfile.lambda`) makes the
-web copy and thumbnail and indexes faces, using the same code as `worker.py`. A photo that crashes the Lambda three
+web copy and thumbnail and indexes faces (`backend/app/processing.py`). A photo that crashes the Lambda three
 times lands in `clickque-photo-processing-dlq`. Processing runs at most `photos.processing.maxConcurrency` at once
 (`infra/config.json`); keep it under the account's Lambda concurrency limit for ap-south-1.
 
@@ -187,9 +181,8 @@ One-time setup:
 1. Store the API's database URL for the Lambda (same value as `DATABASE_URL` in the server's `.env`):
    `aws ssm put-parameter --region ap-south-1 --name /clickque/database-url --type SecureString --value "<DATABASE_URL>"`
 2. `cd infra; npm run deploy:photos`, and note the output `QueueUrl`.
-3. In the server's `.env` set `SQS_QUEUE_URL=<QueueUrl>`, remove the `worker` service from the compose file,
-   and redeploy the API image.
-4. Queue photos uploaded before the switch: `docker compose exec api python scripts/enqueue_photos.py`.
+3. In the server's `.env` set `SQS_QUEUE_URL=<QueueUrl>` and redeploy the API image.
+4. Queue photos that never got processed: `docker exec clickque-api python scripts/enqueue_photos.py`.
 
 Logs: CloudWatch log group `/aws/lambda/clickque-photo-processor` (ap-south-1), or
 `aws logs tail /aws/lambda/clickque-photo-processor --region ap-south-1 --follow`.

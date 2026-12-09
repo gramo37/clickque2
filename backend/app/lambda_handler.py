@@ -1,7 +1,7 @@
 """AWS Lambda entry point: processes photos from the SQS queue.
 
 Each SQS message is either an S3 event (a browser finished uploading uploads/{bucket}/{photo}_...)
-or {"photo_id": 123} sent by the API for retries. Processing is the same code the worker runs:
+or {"photo_id": 123} sent by the API for retries. Processing (app/processing.py):
 web copy + thumbnail to S3, faces to the database.
 
 A photo that fails cleanly (unreadable file, ...) is marked `failed` and its message is done.
@@ -31,10 +31,14 @@ def _load_database_url() -> None:
 
 _load_database_url()
 
+from .config import LAMBDA_ENV, check_env  # noqa: E402
+
+check_env(LAMBDA_ENV)  # fail the container's init, not each photo
+
 from . import faces, storage  # noqa: E402  (settings must see DATABASE_URL first)
 from .db import SessionLocal  # noqa: E402
 from .models import Photo, PhotoStatus  # noqa: E402
-from .worker import process_photo  # noqa: E402
+from .processing import process_photo  # noqa: E402
 
 faces._models()  # load the ONNX models during init, not on the first photo
 

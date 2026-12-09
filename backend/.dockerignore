@@ -4,7 +4,6 @@
 models
 __pycache__
 **/__pycache__
-*.db
 *.pyc
 Dockerfile
 .dockerignore

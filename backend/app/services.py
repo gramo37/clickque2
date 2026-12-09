@@ -101,7 +101,7 @@ def bucket_out(db: Session, bucket: Bucket, profile: PhotographerProfile, counts
 #
 # A wedding of 3,000 photos yields ~15,000 faces x 128 floats = ~7.5 MB.
 # We keep each bucket's matrix in memory and rebuild it when the face count
-# changes (i.e. the worker indexed more photos).
+# changes (i.e. the Lambda indexed more photos).
 
 _cache: dict[int, tuple[int, np.ndarray, np.ndarray]] = {}
 _cache_lock = threading.Lock()

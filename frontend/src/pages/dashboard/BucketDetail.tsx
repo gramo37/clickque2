@@ -45,7 +45,7 @@ export default function BucketDetail() {
     api<Profile>('/api/me/profile').then(setProfile).catch(() => {})
   }, [loadBucket, loadPhotos])
 
-  // While the face worker is busy, refresh counts and the first page of thumbnails.
+  // While photos are being processed, refresh counts and the first page of thumbnails.
   const shown = photos?.length ?? PAGE
   useEffect(() => {
     if (!bucket || bucket.pending_count === 0) return

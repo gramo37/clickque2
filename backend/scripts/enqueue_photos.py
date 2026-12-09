@@ -2,7 +2,7 @@
 
 For photos uploaded before the queue existed (no S3 event will come for them), or after an outage.
 Queues every photo that is pending, failed, stuck in processing, or still `uploading` with its file
-already in storage. Needs SQS_QUEUE_URL and the usual database and storage settings.
+already in storage. Needs the same settings as the API (backend/.env).
 
     python scripts/enqueue_photos.py              # all event buckets
     python scripts/enqueue_photos.py --bucket 1   # one event bucket
@@ -14,6 +14,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.config import check_env  # noqa: E402
+
+check_env()  # before app.db, which needs DATABASE_URL on import
 
 from sqlalchemy import select, update  # noqa: E402
 
@@ -27,8 +31,6 @@ def main() -> None:
     ap.add_argument("--bucket", type=int, help="only this event bucket id")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
-    if not jobs.enabled():
-        sys.exit("SQS_QUEUE_URL is not set")
 
     with SessionLocal() as db:
         q = select(Photo.id, Photo.status, Photo.original_key).where(Photo.status != PhotoStatus.ready)

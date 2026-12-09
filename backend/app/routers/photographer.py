@@ -147,13 +147,12 @@ def delete_bucket(bucket_id: int, user: User = Depends(require_photographer), db
 
 # ---------- Uploads ----------
 #
-# Browsers upload straight to S3/R2 with presigned PUT URLs, so thousands of
+# Browsers upload straight to S3 with presigned PUT URLs, so thousands of
 # full-resolution photos never pass through this server. Flow:
 #   1. POST /uploads with up to 100 file descriptions -> presigned URLs
-#   2. browser PUTs each file
-#   3. POST /uploads/complete with the ids that succeeded -> queued for the face worker
-# With SQS_QUEUE_URL set, the S3 event from step 2 starts processing on its own; step 3 then only
-# makes the photo visible sooner, and a lost step 3 no longer strands the photo.
+#   2. browser PUTs each file; its S3 event starts processing in the Lambda (SQS)
+#   3. POST /uploads/complete with the ids that succeeded -> shows them as pending sooner
+# A lost step 3 strands nothing: the S3 event from step 2 processes the photo anyway.
 
 
 @router.post("/buckets/{bucket_id}/uploads", response_model=list[UploadTarget])
@@ -249,16 +248,17 @@ def list_photos(
 @router.post("/buckets/{bucket_id}/retry-failed")
 def retry_failed(bucket_id: int, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
     bucket = _own_bucket(db, user, bucket_id)
-    stuck = [Photo.status == PhotoStatus.failed]
-    if jobs.enabled():
-        # A Lambda that crashed (timeout, out of memory) on its last try leaves the photo in `processing`.
-        cutoff = datetime.now(timezone.utc) - timedelta(minutes=15)
-        stuck.append((Photo.status == PhotoStatus.processing) & (Photo.processed_at < cutoff))
-    ids = list(db.scalars(select(Photo.id).where(Photo.bucket_id == bucket.id, or_(*stuck))).all())
+    # A Lambda that crashed (timeout, out of memory) on its last try leaves the photo in `processing`.
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=15)
+    stuck = or_(
+        Photo.status == PhotoStatus.failed,
+        (Photo.status == PhotoStatus.processing) & (Photo.processed_at < cutoff),
+    )
+    ids = list(db.scalars(select(Photo.id).where(Photo.bucket_id == bucket.id, stuck)).all())
     if ids:
         db.execute(update(Photo).where(Photo.id.in_(ids)).values(status=PhotoStatus.pending, error=None))
     db.commit()
-    if ids and jobs.enabled():
+    if ids:
         jobs.send_photos(ids)
     return {"queued": len(ids)}
 
@@ -273,7 +273,7 @@ def delete_photo(photo_id: int, user: User = Depends(require_photographer), db: 
     db.delete(photo)
     db.commit()
     services.forget_bucket(bucket_id)
-    client = storage.internal_client()
+    client = storage.client()
     for key in keys:
         try:
             client.delete_object(Bucket=storage.bucket_name(), Key=key)

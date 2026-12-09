@@ -34,15 +34,18 @@ class DetectedFace:
     area: float
 
 
+def check_models() -> None:
+    d = Path(get_settings().face_models_dir)
+    if not (d / DETECTOR_FILE).exists() or not (d / RECOGNIZER_FILE).exists():
+        raise RuntimeError(f"Face models missing in {d.resolve()}. Run: python scripts/download_models.py")
+
+
 def _models():
     # cv2 model objects are not thread-safe; give each thread its own.
     if not hasattr(_local, "detector"):
+        check_models()
         d = Path(get_settings().face_models_dir)
         det_path, rec_path = d / DETECTOR_FILE, d / RECOGNIZER_FILE
-        if not det_path.exists() or not rec_path.exists():
-            raise RuntimeError(
-                f"Face models missing in {d.resolve()}. Run: python scripts/download_models.py"
-            )
         _local.detector = cv2.FaceDetectorYN.create(str(det_path), "", (320, 320), DETECT_SCORE, 0.3, 5000)
         _local.recognizer = cv2.FaceRecognizerSF.create(str(rec_path), "")
     return _local.detector, _local.recognizer

@@ -1,29 +1,33 @@
 import logging
-import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select
 
-from . import storage
-from .config import get_settings
-from .db import Base, SessionLocal, engine
-from .models import Role, User
-from .routers import admin, auth, guest, photographer, public
-from .security import hash_password
+from .config import check_env, get_settings
+
+# Before anything else: stop with instructions if the setup is incomplete (app.db needs DATABASE_URL on import).
+check_env()
+
+from . import faces, storage  # noqa: E402
+from .db import Base, SessionLocal, engine  # noqa: E402
+from .models import Role, User  # noqa: E402
+from .routers import admin, auth, guest, photographer, public  # noqa: E402
+from .security import hash_password  # noqa: E402
 
 log = logging.getLogger("clickque")
 
 
 def init_app_state() -> None:
-    """Create tables, the storage bucket and the first admin. Idempotent."""
+    """Create tables and the first admin. Idempotent."""
+    faces.check_models()  # selfie matching needs them
     settings = get_settings()
     Base.metadata.create_all(engine)
     try:
-        storage.ensure_bucket()
-    except Exception as e:
-        log.warning("Could not check storage bucket %s: %s", settings.s3_bucket, e)
+        storage.check_bucket()
+    except Exception as e:  # a storage hiccup shouldn't keep the API down; uploads will show the error
+        log.warning("Could not reach the photos bucket %s: %s", settings.s3_bucket, e)
     with SessionLocal() as db:
         email = settings.admin_email.lower()
         if not db.scalar(select(User.id).where(User.email == email)):
@@ -42,13 +46,7 @@ def init_app_state() -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_app_state()
-    stop = threading.Event()
-    if get_settings().run_worker_in_api:
-        from .worker import run_forever
-
-        threading.Thread(target=run_forever, args=(stop,), daemon=True, name="face-worker").start()
     yield
-    stop.set()
 
 
 app = FastAPI(title="ClickQue API", lifespan=lifespan)

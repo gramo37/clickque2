@@ -1,5 +1,5 @@
 # ClickQue photo processing on AWS Lambda (arm64). Built and pushed by the CDK photos stack.
-# Same processing code as the worker (app/worker.py), started by SQS instead of a polling loop.
+# Runs app/processing.py for every photo SQS delivers.
 FROM public.ecr.aws/lambda/python:3.12
 
 ENV PIP_NO_CACHE_DIR=1 \

@@ -1,4 +1,4 @@
-# ClickQue API. The same image runs the face worker: override the command with `python worker.py`.
+# ClickQue API. Photo processing runs separately, in the Lambda (Dockerfile.lambda).
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -16,7 +16,7 @@ COPY scripts ./scripts
 RUN python scripts/download_models.py
 
 COPY app ./app
-COPY worker.py .
+
 
 RUN useradd --system --uid 10001 --no-create-home clickque && chown -R clickque /app
 USER clickque

@@ -5,7 +5,7 @@ import { api } from './api'
  * Files are requested in batches of 50 and PUT 4 at a time with retries.
  * Finished files are confirmed within seconds, so one slow file never holds back the rest,
  * and a refresh mid-upload keeps everything that already arrived.
- * (The worker also queues any upload that reached storage but was never confirmed.)
+ * (An upload that reached storage is processed even if it was never confirmed: its S3 event starts it.)
  */
 
 export const ACCEPTED = ['image/jpeg', 'image/png', 'image/webp']
@@ -129,7 +129,7 @@ export function startUpload(bucketId: number, files: File[], onProgress: (p: Upl
     confirmChain = confirmChain.then(() =>
       api(`/api/me/buckets/${bucketId}/uploads/complete`, { body: { photo_ids: ids } }).then(
         () => undefined,
-        // A failed confirm is not lost: the worker later queues any upload whose file reached storage.
+        // A failed confirm is not lost: the S3 upload event starts processing anyway.
         () => undefined,
       ),
     )

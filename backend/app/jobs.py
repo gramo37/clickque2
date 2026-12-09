@@ -1,4 +1,4 @@
-"""Sends photos to the processing queue (SQS) when SQS_QUEUE_URL is set.
+"""Sends photos to the processing queue (SQS_QUEUE_URL).
 
 New uploads reach the queue on their own through S3 events. The API only sends
 photos that need processing again: retries, and originals uploaded before the queue existed.
@@ -12,10 +12,6 @@ from urllib.parse import urlparse
 import boto3
 
 from .config import get_settings
-
-
-def enabled() -> bool:
-    return bool(get_settings().sqs_queue_url)
 
 
 @lru_cache

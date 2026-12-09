@@ -35,7 +35,7 @@ class Role(str, enum.Enum):
 
 class PhotoStatus(str, enum.Enum):
     uploading = "uploading"  # presigned URL issued, upload not confirmed
-    pending = "pending"  # uploaded, waiting for the face worker
+    pending = "pending"  # uploaded, waiting for the processing Lambda
     processing = "processing"
     ready = "ready"
     failed = "failed"
