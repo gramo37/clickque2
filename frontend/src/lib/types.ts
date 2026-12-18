@@ -115,12 +115,20 @@ export interface GuestEvent {
 
 export interface GuestMatch {
   id: number
-  thumb_url: string
-  web_url: string
-  download_url: string
+  /** Lets /links sign this photo's other sizes; proves the match returned it. */
+  token: string
+  /** Signed for the first page only; later pages come from /links. */
+  thumb_url: string | null
   width: number | null
   height: number | null
   similarity: number
+}
+
+export interface GuestPhotoLinks {
+  id: number
+  thumb_url: string | null
+  web_url: string | null
+  download_url: string | null
 }
 
 export interface UploadSession {

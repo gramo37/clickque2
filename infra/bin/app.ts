@@ -25,7 +25,7 @@ new StaticSiteStack(app, 'ClickQue-App', {
 
 new PhotosStack(app, 'ClickQue-Photos', {
   env: { account, region: config.photos.region },
-  corsOrigins: config.photos.corsOrigins,
   processing: config.photos.processing,
-  description: 'ClickQue event photos: private S3 bucket, processing queue + Lambda, API access policy',
+  r2: config.photos.r2,
+  description: 'ClickQue event photos: processing queue + Lambda for photos in Cloudflare R2, API access policy',
 });

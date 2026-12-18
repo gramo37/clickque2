@@ -5,13 +5,32 @@ import { Mark } from '../../components/Shell'
 import { ErrorNote, Field, Modal, Skeleton } from '../../components/ui'
 import { api, ApiError, errorText } from '../../lib/api'
 import { contrastOn, formatDate, plural } from '../../lib/format'
-import type { GuestEvent, GuestMatch } from '../../lib/types'
+import type { GuestEvent, GuestMatch, GuestPhotoLinks } from '../../lib/types'
 import './guest.css'
 
 /** How many photos download at once; the rest wait their turn so the first ones show fast. */
 const PARALLEL_LOADS = 3
+/** After this long, tell the guest the match is still running. */
+const SLOW_MS = 5_000
+/** Give up and offer a retry instead of leaving the guest on placeholders forever. */
+const MATCH_TIMEOUT_MS = 60_000
 
-type Phase = { kind: 'idle' } | { kind: 'matching'; preview: string } | { kind: 'results'; matches: GuestMatch[]; processing: number; preview: string }
+/** Matches per page. Must equal FIRST_PAGE in backend/app/routers/guest.py, which signs the first page's thumbnails. */
+const PAGE = 60
+
+type Kind = 'thumb' | 'web' | 'download'
+type FullLinks = { web: string; download: string }
+
+/** Signs storage links for photos the match returned; the server checks each photo's token. */
+async function fetchLinks(slug: string, ms: GuestMatch[], kinds: Kind[]) {
+  const r = await api<{ photos: GuestPhotoLinks[] }>(`/api/g/${slug}/links`, {
+    auth: false,
+    body: { photos: ms.map((m) => ({ id: m.id, token: m.token })), kinds },
+  })
+  return r.photos
+}
+
+type Phase = { kind: 'idle' } | { kind: 'matching'; preview: string; slow: boolean } | { kind: 'results'; matches: GuestMatch[]; processing: number; preview: string }
 
 export default function GuestPage() {
   const { slug = '' } = useParams()
@@ -21,6 +40,11 @@ export default function GuestPage() {
   const [error, setError] = useState<string | null>(null)
   const [booking, setBooking] = useState(false)
   const [viewer, setViewer] = useState<number | null>(null)
+  const [shown, setShown] = useState(PAGE)
+  const [moreBusy, setMoreBusy] = useState(false)
+  const [moreError, setMoreError] = useState<string | null>(null)
+  const [full, setFull] = useState<Map<number, FullLinks>>(() => new Map())
+  const fullAsked = useRef<Set<number>>(new Set())
   const cameraInput = useRef<HTMLInputElement>(null)
   const galleryInput = useRef<HTMLInputElement>(null)
 
@@ -45,19 +69,48 @@ export default function GuestPage() {
     } as CSSProperties
   }, [event])
 
+  /** Full-size and download links are signed only when a guest opens a photo (plus the next one, to warm it). */
+  const needFull = useCallback(
+    (ms: GuestMatch[]) => {
+      const todo = ms.filter((m) => !fullAsked.current.has(m.id))
+      if (!todo.length) return
+      todo.forEach((m) => fullAsked.current.add(m.id))
+      fetchLinks(slug, todo, ['web', 'download'])
+        .then((ls) =>
+          setFull((prev) => {
+            const nextMap = new Map(prev)
+            for (const l of ls) if (l.web_url && l.download_url) nextMap.set(l.id, { web: l.web_url, download: l.download_url })
+            return nextMap
+          }),
+        )
+        .catch(() => todo.forEach((m) => fullAsked.current.delete(m.id))) // let the next open retry
+    },
+    [slug],
+  )
+
   async function findPhotos(file: File) {
     setError(null)
     const preview = URL.createObjectURL(file)
-    setPhase({ kind: 'matching', preview })
+    setPhase({ kind: 'matching', preview, slow: false })
     window.scrollTo({ top: 0 })
+    const abort = new AbortController()
+    const slowTimer = window.setTimeout(() => setPhase((ph) => (ph.kind === 'matching' ? { ...ph, slow: true } : ph)), SLOW_MS)
+    const giveUp = window.setTimeout(() => abort.abort(), MATCH_TIMEOUT_MS)
     try {
       const fd = new FormData()
       fd.append('selfie', await shrink(file), 'selfie.jpg')
-      const r = await api<{ matches: GuestMatch[]; still_processing: number }>(`/api/g/${slug}/match`, { form: fd, auth: false })
+      const r = await api<{ matches: GuestMatch[]; still_processing: number }>(`/api/g/${slug}/match`, { form: fd, auth: false, signal: abort.signal })
+      setShown(PAGE)
+      setMoreError(null)
+      setFull(new Map())
+      fullAsked.current = new Set()
       setPhase({ kind: 'results', matches: r.matches, processing: r.still_processing, preview })
     } catch (e) {
-      setError(errorText(e))
+      setError(abort.signal.aborted ? 'Finding your photos took too long. Check your connection and try again.' : errorText(e))
       setPhase({ kind: 'idle' })
+    } finally {
+      window.clearTimeout(slowTimer)
+      window.clearTimeout(giveUp)
     }
   }
 
@@ -77,6 +130,30 @@ export default function GuestPage() {
 
   const b = event?.branding
   const matches = phase.kind === 'results' ? phase.matches : []
+  const visible = matches.slice(0, shown)
+
+  async function showMore() {
+    if (phase.kind !== 'results') return
+    const next = phase.matches.slice(shown, shown + PAGE)
+    setMoreBusy(true)
+    setMoreError(null)
+    try {
+      const got = new Map((await fetchLinks(slug, next, ['thumb'])).map((l) => [l.id, l.thumb_url]))
+      const asked = new Set(next.map((m) => m.id))
+      // A photo missing from the reply was deleted since the match: drop it so its empty tile cannot hold up the grid.
+      setPhase((ph) =>
+        ph.kind === 'results'
+          ? { ...ph, matches: ph.matches.flatMap((m) => (!asked.has(m.id) ? [m] : got.get(m.id) ? [{ ...m, thumb_url: got.get(m.id)! }] : [])) }
+          : ph,
+      )
+      setShown((n) => n + PAGE)
+    } catch (e) {
+      setMoreError(errorText(e))
+    } finally {
+      setMoreBusy(false)
+    }
+  }
+
 
   return (
     <div className="guest" style={brandStyle}>
@@ -140,7 +217,11 @@ export default function GuestPage() {
                 {phase.kind === 'matching' ? (
                   <>
                     <h2>Looking for you…</h2>
-                    <p className="muted">Checking {event ? plural(event.photo_count, 'photo') : 'the photos'}</p>
+                    <p className="muted" aria-live="polite">
+                      {phase.slow
+                        ? 'Still looking. Large galleries can take a little longer.'
+                        : `Checking ${event ? plural(event.photo_count, 'photo') : 'the photos'}`}
+                    </p>
                   </>
                 ) : matches.length ? (
                   <>
@@ -172,7 +253,22 @@ export default function GuestPage() {
                 ))}
               </div>
             ) : (
-              matches.length > 0 && <ProgressiveGrid matches={matches} onOpen={setViewer} />
+              matches.length > 0 && (
+                <>
+                  <ProgressiveGrid matches={visible} onOpen={setViewer} />
+                  {shown < matches.length && (
+                    <div className="guest-more">
+                      <ErrorNote error={moreError} />
+                      <button className="btn" onClick={showMore} disabled={moreBusy}>
+                        {moreBusy ? 'Loading…' : `Show ${Math.min(PAGE, matches.length - shown)} more`}
+                      </button>
+                      <p className="subtle tabular">
+                        Showing {visible.length} of {matches.length}
+                      </p>
+                    </div>
+                  )}
+                </>
+              )
             )}
           </section>
         )}
@@ -194,7 +290,7 @@ export default function GuestPage() {
         </div>
       )}
 
-      {viewer !== null && <Viewer matches={matches} index={viewer} onIndex={setViewer} onClose={() => setViewer(null)} />}
+      {viewer !== null && <Viewer matches={visible} full={full} needFull={needFull} index={viewer} onIndex={setViewer} onClose={() => setViewer(null)} />}
       {booking && b && <BookingForm slug={slug} studio={b.studio_name} onClose={() => setBooking(false)} />}
     </div>
   )
@@ -212,8 +308,16 @@ function ProgressiveGrid({ matches, onOpen }: { matches: GuestMatch[]; onOpen: (
     <div className="guest-grid">
       {matches.map((m, i) => (
         <button key={m.id} className="guest-tile" onClick={() => onOpen(i)} aria-label={`Open photo ${i + 1}`}>
-          {i < allowed && (
-            <img src={m.thumb_url} alt="" className={loaded.has(m.id) ? 'in' : ''} onLoad={() => onDone(m.id)} onError={() => onDone(m.id)} decoding="async" />
+          {i < allowed && m.thumb_url && (
+            <img
+              src={m.thumb_url}
+              alt=""
+              className={loaded.has(m.id) ? 'in' : ''}
+              onLoad={() => onDone(m.id)}
+              onError={() => onDone(m.id)}
+              loading="lazy"
+              decoding="async"
+            />
           )}
         </button>
       ))}
@@ -221,8 +325,23 @@ function ProgressiveGrid({ matches, onOpen }: { matches: GuestMatch[]; onOpen: (
   )
 }
 
-function Viewer({ matches, index, onIndex, onClose }: { matches: GuestMatch[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
+function Viewer({
+  matches,
+  full,
+  needFull,
+  index,
+  onIndex,
+  onClose,
+}: {
+  matches: GuestMatch[]
+  full: Map<number, FullLinks>
+  needFull: (ms: GuestMatch[]) => void
+  index: number
+  onIndex: (i: number) => void
+  onClose: () => void
+}) {
   const m = matches[index]
+  const links = full.get(m.id)
   const prev = useCallback(() => index > 0 && onIndex(index - 1), [index, onIndex])
   const next = useCallback(() => index < matches.length - 1 && onIndex(index + 1), [index, matches.length, onIndex])
   const touchX = useRef<number | null>(null)
@@ -241,11 +360,14 @@ function Viewer({ matches, index, onIndex, onClose }: { matches: GuestMatch[]; i
     }
   }, [onClose, prev, next])
 
-  // Warm the cache for the next photo.
+  // Sign this photo and the next one, then warm the cache for the next.
   useEffect(() => {
-    const n = matches[index + 1]
-    if (n) new Image().src = n.web_url
-  }, [index, matches])
+    needFull(matches.slice(index, index + 2))
+  }, [index, matches, needFull])
+  const nextWeb = matches[index + 1] && full.get(matches[index + 1].id)?.web
+  useEffect(() => {
+    if (nextWeb) new Image().src = nextWeb
+  }, [nextWeb])
 
   return (
     <div
@@ -267,16 +389,26 @@ function Viewer({ matches, index, onIndex, onClose }: { matches: GuestMatch[]; i
           {index + 1} / {matches.length}
         </span>
         <div className="row">
-          <a className="btn btn-primary btn-sm" href={m.download_url} download>
-            <Download size={16} /> Download
-          </a>
+          {links ? (
+            <a className="btn btn-primary btn-sm" href={links.download} download>
+              <Download size={16} /> Download
+            </a>
+          ) : (
+            <button className="btn btn-primary btn-sm" disabled>
+              <Download size={16} /> Download
+            </button>
+          )}
           <button className="viewer-btn" onClick={onClose} aria-label="Close">
             <X size={22} />
           </button>
         </div>
       </div>
       <div className="viewer-stage" onClick={(e) => e.target === e.currentTarget && onClose()}>
-        <img key={m.id} src={m.web_url} alt="" style={{ backgroundImage: `url(${m.thumb_url})` }} />
+        {links ? (
+          <img key={m.id} src={links.web} alt="" style={m.thumb_url ? { backgroundImage: `url(${m.thumb_url})` } : undefined} />
+        ) : (
+          m.thumb_url && <img key={`t${m.id}`} src={m.thumb_url} alt="" />
+        )}
       </div>
       {index > 0 && (
         <button className="viewer-btn viewer-prev hide-mobile" onClick={prev} aria-label="Previous photo">

@@ -1,10 +1,10 @@
-import { ArrowLeft, Copy, Download, ExternalLink, ImagePlus, Images, Pencil, RotateCcw, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Download, ExternalLink, ImagePlus, Images, Pencil, RotateCcw, Trash2, Upload } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { copyText, Empty, ErrorNote, Field, Modal, Skeleton, useToast } from '../../components/ui'
 import { api, errorText } from '../../lib/api'
-import { formatDate, plural } from '../../lib/format'
+import { formatBytes, formatDate, plural } from '../../lib/format'
 import type { Bucket, PhotoItem, Profile } from '../../lib/types'
 import { ACCEPTED, contentTypeFor, filesFromDrop, startUpload, type UploadHandle, type UploadProgress } from '../../lib/uploader'
 
@@ -22,6 +22,11 @@ export default function BucketDetail() {
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<Set<number>>(() => new Set())
+  const [confirmBulk, setConfirmBulk] = useState(false)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const [uploading, setUploading] = useState(false)
 
   const loadBucket = useCallback(
     () =>
@@ -33,7 +38,12 @@ export default function BucketDetail() {
   const loadPhotos = useCallback(
     (count = PAGE) =>
       api<{ items: PhotoItem[]; total: number }>(`/api/me/buckets/${bucketId}/photos?limit=${count}`).then((r) => {
-        setPhotos(r.items)
+        // Each refresh signs fresh thumbnail links. Keep the ones already shown so the browser
+        // does not download every thumbnail again while an upload is running.
+        setPhotos((prev) => {
+          const known = new Map(prev?.map((p) => [p.id, p.thumb_url]))
+          return r.items.map((p) => (p.thumb_url && known.get(p.id) ? { ...p, thumb_url: known.get(p.id)! } : p))
+        })
         setTotal(r.total)
       }),
     [bucketId],
@@ -45,16 +55,16 @@ export default function BucketDetail() {
     api<Profile>('/api/me/profile').then(setProfile).catch(() => {})
   }, [loadBucket, loadPhotos])
 
-  // While photos are being processed, refresh counts and the first page of thumbnails.
+  // While photos are uploading or being processed, refresh counts and the first page of thumbnails.
   const shown = photos?.length ?? PAGE
   useEffect(() => {
-    if (!bucket || bucket.pending_count === 0) return
+    if (!bucket || (bucket.pending_count === 0 && !uploading)) return
     const t = window.setInterval(() => {
       loadBucket()
       loadPhotos(Math.max(shown, PAGE))
     }, 4000)
     return () => window.clearInterval(t)
-  }, [bucket, shown, loadBucket, loadPhotos])
+  }, [bucket, uploading, shown, loadBucket, loadPhotos])
 
   async function loadMore() {
     const r = await api<{ items: PhotoItem[]; total: number }>(`/api/me/buckets/${bucketId}/photos?offset=${photos?.length ?? 0}&limit=${PAGE}`)
@@ -70,6 +80,44 @@ export default function BucketDetail() {
       loadBucket()
     } catch (e) {
       toast(errorText(e))
+    }
+  }
+
+  function toggleSelected(id: number) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  function stopSelecting() {
+    setSelecting(false)
+    setSelected(new Set())
+  }
+
+  async function deleteSelected() {
+    const ids = [...selected]
+    setBulkBusy(true)
+    try {
+      let deleted = 0
+      for (let i = 0; i < ids.length; i += 500) {
+        const r = await api<{ deleted: number }>(`/api/me/buckets/${bucketId}/photos/delete`, {
+          method: 'POST',
+          body: { photo_ids: ids.slice(i, i + 500) },
+        })
+        deleted += r.deleted
+      }
+      toast(`${plural(deleted, 'photo')} deleted`)
+      setConfirmBulk(false)
+      stopSelecting()
+      loadBucket()
+      loadPhotos(Math.max(shown - deleted, PAGE))
+    } catch (e) {
+      toast(errorText(e))
+    } finally {
+      setBulkBusy(false)
     }
   }
 
@@ -129,15 +177,19 @@ export default function BucketDetail() {
           <Uploader
             bucketId={bucketId}
             room={room}
+            readyCount={bucket?.ready_count ?? null}
+            pendingCount={bucket?.pending_count ?? 0}
+            onRunningChange={setUploading}
             onBatchDone={() => {
               loadBucket()
               loadPhotos(Math.max(shown, PAGE))
             }}
           />
 
-          {bucket && (bucket.pending_count > 0 || bucket.failed_count > 0) && (
+          {/* During an upload, face progress is shown in the upload card against the whole upload. */}
+          {bucket && ((bucket.pending_count > 0 && !uploading) || bucket.failed_count > 0) && (
             <div className="card stack-sm">
-              {bucket.pending_count > 0 && (
+              {bucket.pending_count > 0 && !uploading && (
                 <>
                   <div className="spread">
                     <h3>Finding faces</h3>
@@ -164,9 +216,38 @@ export default function BucketDetail() {
 
           <div className="card stack">
             <div className="spread">
-              <h2>Photos</h2>
-              <span className="subtle tabular">{total.toLocaleString()}</span>
+              <div className="row">
+                <h2>Photos</h2>
+                <span className="subtle tabular">{total.toLocaleString()}</span>
+              </div>
+              {photos && photos.length > 0 && !selecting && (
+                <button className="btn btn-sm" onClick={() => setSelecting(true)}>
+                  Select
+                </button>
+              )}
             </div>
+            {selecting && photos && (
+              <div className="select-bar spread">
+                <span className="tabular">{selected.size ? `${selected.size.toLocaleString()} selected` : 'Tap photos to select them'}</span>
+                <div className="row">
+                  {selected.size < photos.length ? (
+                    <button className="btn btn-sm btn-ghost" onClick={() => setSelected(new Set(photos.map((p) => p.id)))}>
+                      Select all shown
+                    </button>
+                  ) : (
+                    <button className="btn btn-sm btn-ghost" onClick={() => setSelected(new Set())}>
+                      Clear
+                    </button>
+                  )}
+                  <button className="btn btn-sm btn-ghost" onClick={stopSelecting}>
+                    Cancel
+                  </button>
+                  <button className="btn btn-sm btn-danger" disabled={selected.size === 0} onClick={() => setConfirmBulk(true)}>
+                    <Trash2 size={16} /> Delete
+                  </button>
+                </div>
+              </div>
+            )}
             {photos === null ? (
               <div className="thumb-grid">
                 {Array.from({ length: 12 }, (_, i) => (
@@ -181,7 +262,14 @@ export default function BucketDetail() {
               <>
                 <div className="thumb-grid">
                   {photos.map((p) => (
-                    <Thumb key={p.id} p={p} onDelete={() => removePhoto(p)} />
+                    <Thumb
+                      key={p.id}
+                      p={p}
+                      onDelete={() => removePhoto(p)}
+                      selecting={selecting}
+                      selected={selected.has(p.id)}
+                      onToggle={() => toggleSelected(p.id)}
+                    />
                   ))}
                 </div>
                 {photos.length < total && (
@@ -198,6 +286,22 @@ export default function BucketDetail() {
       </div>
 
       {editing && bucket && <EditBucket bucket={bucket} onClose={() => setEditing(false)} onSaved={(b) => (setBucket(b), setEditing(false))} />}
+      {confirmBulk && (
+        <Modal
+          title={`Delete ${plural(selected.size, 'photo')}?`}
+          description="Guests will no longer find these photos. This cannot be undone."
+          onClose={() => !bulkBusy && setConfirmBulk(false)}
+        >
+          <div className="modal-actions">
+            <button className="btn btn-ghost" disabled={bulkBusy} onClick={() => setConfirmBulk(false)}>
+              Cancel
+            </button>
+            <button className="btn btn-danger" disabled={bulkBusy} onClick={deleteSelected}>
+              {bulkBusy ? 'Deleting…' : `Delete ${plural(selected.size, 'photo')}`}
+            </button>
+          </div>
+        </Modal>
+      )}
       {deleting && bucket && (
         <Modal
           title="Delete this bucket?"
@@ -229,9 +333,36 @@ export default function BucketDetail() {
   )
 }
 
-function Thumb({ p, onDelete }: { p: PhotoItem; onDelete: () => void }) {
+function Thumb({
+  p,
+  onDelete,
+  selecting,
+  selected,
+  onToggle,
+}: {
+  p: PhotoItem
+  onDelete: () => void
+  selecting: boolean
+  selected: boolean
+  onToggle: () => void
+}) {
+  const title = p.error ?? `${p.filename} · ${plural(p.face_count, 'face')}`
+  if (selecting) {
+    return (
+      <button type="button" className="thumb thumb-selectable" title={title} aria-pressed={selected} aria-label={`Select ${p.filename}`} onClick={onToggle}>
+        {p.thumb_url ? (
+          <img src={p.thumb_url} alt="" loading="lazy" />
+        ) : (
+          <div className="thumb-placeholder">{p.status === 'failed' ? 'Could not read' : 'Processing'}</div>
+        )}
+        <span className="thumb-check" aria-hidden>
+          {selected && <Check size={14} strokeWidth={3} />}
+        </span>
+      </button>
+    )
+  }
   return (
-    <div className="thumb" title={p.error ?? `${p.filename} · ${plural(p.face_count, 'face')}`}>
+    <div className="thumb" title={title}>
       {p.thumb_url ? (
         <img src={p.thumb_url} alt={p.filename} loading="lazy" />
       ) : (
@@ -248,15 +379,35 @@ function Thumb({ p, onDelete }: { p: PhotoItem; onDelete: () => void }) {
   )
 }
 
-function Uploader({ bucketId, room, onBatchDone }: { bucketId: number; room: number | null; onBatchDone: () => void }) {
+function Uploader({
+  bucketId,
+  room,
+  readyCount,
+  pendingCount,
+  onRunningChange,
+  onBatchDone,
+}: {
+  bucketId: number
+  room: number | null
+  readyCount: number | null
+  pendingCount: number
+  onRunningChange: (running: boolean) => void
+  onBatchDone: () => void
+}) {
   const [over, setOver] = useState(false)
   const [progress, setProgress] = useState<UploadProgress | null>(null)
   const [running, setRunning] = useState(false)
+  const [reading, setReading] = useState(false)
+  const [fileCount, setFileCount] = useState(0)
   const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const handle = useRef<UploadHandle | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
+  // Photos the bucket would have ready without this upload: what was ready or still processing when it began.
+  const [readyBaseline, setReadyBaseline] = useState(0)
+
+  useEffect(() => onRunningChange(running), [running, onRunningChange])
 
   useEffect(() => {
     if (!running) return
@@ -281,6 +432,8 @@ function Uploader({ bucketId, room, onBatchDone }: { bucketId: number; room: num
       return
     }
     if (skipped) setNote(`Skipped ${plural(skipped, 'file')} that are not JPG, PNG or WebP.`)
+    setReadyBaseline((readyCount ?? 0) + pendingCount)
+    setFileCount(files.length)
     setRunning(true)
     let lastDone = 0
     handle.current = startUpload(bucketId, files, (p) => {
@@ -309,7 +462,18 @@ function Uploader({ bucketId, room, onBatchDone }: { bucketId: number; room: num
     }
   }
 
-  const pct = progress ? Math.round((progress.bytesDone / Math.max(1, progress.bytesTotal)) * 100) : 0
+  // Counts, not bytes, so both bars only move forward. Ready can never pass what has arrived.
+  const total = Math.max(1, progress?.total ?? fileCount)
+  const uploaded = progress?.done ?? 0
+  // Until the first photo lands (session, upload links, first bytes) the counts would sit at 0, so show what is happening instead.
+  // Sent data is shown in MB, not %: the first photos are under 1% of a large upload, and 0% looks frozen.
+  const sent = progress ? `${formatBytes(Math.max(0, progress.bytesDone))} of ${formatBytes(progress.bytesTotal)} sent` : ''
+  const startingText = reading
+    ? 'Reading the folder…'
+    : !progress || progress.bytesDone === 0
+      ? `Preparing ${plural(fileCount, 'photo')}…`
+      : `Sending the first photos · ${sent}`
+  const ready = readyCount === null ? 0 : Math.max(0, Math.min(readyCount - readyBaseline, uploaded))
 
   return (
     <div className="stack-sm">
@@ -323,20 +487,25 @@ function Uploader({ bucketId, room, onBatchDone }: { bucketId: number; room: num
         hidden
         onChange={(e) => (begin(Array.from(e.target.files ?? [])), (e.target.value = ''))}
       />
-      {running && progress ? (
+      {running || reading ? (
         <div className="card stack-sm" aria-live="polite">
           <div className="spread">
             <h3>Uploading</h3>
-            <span className="subtle tabular">
-              {progress.done.toLocaleString()} of {progress.total.toLocaleString()} · {pct}%
-            </span>
+            {reading || uploaded === 0 ? (
+              <span className="subtle tabular">{startingText}</span>
+            ) : (
+              <span className="subtle tabular">
+                {uploaded.toLocaleString()} of {total.toLocaleString()} uploaded · {ready.toLocaleString()} ready for guests
+              </span>
+            )}
           </div>
-          <div className="progress">
-            <div style={{ width: `${pct}%` }} />
+          <div className="progress progress-dual" aria-hidden>
+            <div className="progress-uploaded" style={{ width: `${(uploaded / total) * 100}%` }} />
+            <div style={{ width: `${(ready / total) * 100}%` }} />
           </div>
           <div className="spread">
-            <span className="subtle">Keep this tab open until it finishes.</span>
-            <button className="btn btn-sm btn-ghost" onClick={() => handle.current?.cancel()}>
+            <span className="subtle tabular">Keep this tab open until it finishes.{uploaded > 0 && ` ${sent}.`}</span>
+            <button className="btn btn-sm btn-ghost" disabled={reading} onClick={() => handle.current?.cancel()}>
               Stop
             </button>
           </div>
@@ -353,7 +522,14 @@ function Uploader({ bucketId, room, onBatchDone }: { bucketId: number; room: num
           onDrop={async (e) => {
             e.preventDefault()
             setOver(false)
-            begin(await filesFromDrop(e.dataTransfer))
+            setReading(true)
+            let dropped: File[] = []
+            try {
+              dropped = await filesFromDrop(e.dataTransfer)
+            } finally {
+              setReading(false)
+            }
+            begin(dropped)
           }}
         >
           <div className="dropzone-icon">

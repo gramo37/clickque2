@@ -1,7 +1,8 @@
-"""Photo storage: the AWS S3 bucket from stack ClickQue-Photos.
+"""Photo storage: a private Cloudflare R2 bucket, through R2's S3-compatible API.
 
-Credentials come from boto3's usual chain (the server's IAM role on EC2, or AWS_* variables / an
-AWS profile elsewhere). Browsers never get credentials, only short-lived presigned URLs.
+Credentials are an R2 API token (R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY), separate from the AWS
+credentials used for SQS. Browsers never get credentials, only short-lived presigned URLs.
+Guest views and downloads come straight from R2, which charges nothing for data out.
 """
 
 from functools import lru_cache
@@ -18,21 +19,30 @@ GET_EXPIRY_SECONDS = 60 * 60 * 6
 
 @lru_cache
 def client():
+    s = get_settings()
     return boto3.client(
         "s3",
-        region_name=get_settings().s3_region,
-        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+        endpoint_url=f"https://{s.r2_account_id}.r2.cloudflarestorage.com",
+        aws_access_key_id=s.r2_access_key_id,
+        aws_secret_access_key=s.r2_secret_access_key,
+        region_name="auto",
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            # R2 rejects the checksum headers newer boto3 adds to every upload by default.
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
     )
 
 
 def bucket_name() -> str:
-    return get_settings().s3_bucket
+    return get_settings().r2_bucket
 
 
 # ---------- Key layout ----------
 #
-# uploads/{bucket}/{photo}_{uuid}_{name}   originals uploaded by the browser. S3 events on this prefix
-#                                          start processing, and the photo id in the name finds its row.
+# uploads/{bucket}/{photo}_{uuid}_{name}   originals uploaded by the browser (the photo id leads the name)
 # buckets/{bucket}/web|thumb/{photo}.jpg   copies written by processing (never trigger events)
 # buckets/{bucket}/original/...            originals from before the uploads/ prefix existed
 
@@ -41,17 +51,6 @@ UPLOAD_PREFIX = "uploads/"
 
 def upload_key(bucket_id: int, photo_id: int, unique: str, name: str) -> str:
     return f"{UPLOAD_PREFIX}{bucket_id}/{photo_id}_{unique}_{name}"
-
-
-def photo_id_from_upload_key(key: str) -> int | None:
-    """The photo id in an uploads/ key, or None for any other key."""
-    if not key.startswith(UPLOAD_PREFIX):
-        return None
-    parts = key.split("/", 2)
-    if len(parts) != 3:
-        return None
-    head = parts[2].split("_", 1)[0]
-    return int(head) if head.isdigit() else None
 
 
 def bucket_prefixes(bucket_id: int) -> list[str]:
@@ -102,12 +101,15 @@ def object_exists(key: str) -> bool:
 
 
 def delete_prefix(prefix: str) -> None:
-    client = client()
-    paginator = client.get_paginator("list_objects_v2")
+    paginator = client().get_paginator("list_objects_v2")
     for page in paginator.paginate(Bucket=bucket_name(), Prefix=prefix):
-        keys = [{"Key": o["Key"]} for o in page.get("Contents", [])]
-        for i in range(0, len(keys), 1000):
-            client.delete_objects(Bucket=bucket_name(), Delete={"Objects": keys[i : i + 1000]})
+        delete_keys([o["Key"] for o in page.get("Contents", [])])
+
+
+def delete_keys(keys: list[str]) -> None:
+    s3 = client()
+    for i in range(0, len(keys), 1000):
+        s3.delete_objects(Bucket=bucket_name(), Delete={"Objects": [{"Key": k} for k in keys[i : i + 1000]], "Quiet": True})
 
 
 def check_bucket() -> None:
@@ -117,6 +119,6 @@ def check_bucket() -> None:
     except ClientError as e:
         code = e.response.get("Error", {}).get("Code", "")
         raise RuntimeError(
-            f"bucket not reachable ({code}): check S3_BUCKET, S3_REGION and that the server's IAM role "
-            "or AWS credentials have the ClickQuePhotosAccess policy"
+            f"bucket not reachable ({code}): check R2_BUCKET, R2_ACCOUNT_ID and that the R2 API token "
+            "(R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY) has Object Read & Write on that bucket"
         ) from e

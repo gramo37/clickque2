@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -281,6 +282,10 @@ class PhotoOut(BaseModel):
     error: str | None = None
 
 
+class PhotoDelete(BaseModel):
+    photo_ids: list[int] = Field(min_length=1, max_length=500)
+
+
 class PhotoPage(BaseModel):
     items: list[PhotoOut]
     total: int
@@ -340,9 +345,8 @@ class GuestEvent(BaseModel):
 
 class GuestMatch(BaseModel):
     id: int
-    thumb_url: str
-    web_url: str
-    download_url: str
+    token: str
+    thumb_url: str | None  # only for the first page; the rest come from /links
     width: int | None
     height: int | None
     similarity: float
@@ -351,3 +355,24 @@ class GuestMatch(BaseModel):
 class GuestMatchResult(BaseModel):
     matches: list[GuestMatch]
     still_processing: int
+
+
+class GuestPhotoRef(BaseModel):
+    id: int
+    token: str = Field(max_length=64)
+
+
+class GuestLinksIn(BaseModel):
+    photos: list[GuestPhotoRef] = Field(min_length=1, max_length=60)
+    kinds: list[Literal["thumb", "web", "download"]] = Field(min_length=1, max_length=3)
+
+
+class GuestPhotoLinks(BaseModel):
+    id: int
+    thumb_url: str | None
+    web_url: str | None
+    download_url: str | None
+
+
+class GuestLinks(BaseModel):
+    photos: list[GuestPhotoLinks]

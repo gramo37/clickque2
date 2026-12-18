@@ -1,12 +1,12 @@
 import * as path from 'node:path';
 import { CfnOutput, Duration, RemovalPolicy, Stack, StackProps } from 'aws-cdk-lib';
 import { Platform } from 'aws-cdk-lib/aws-ecr-assets';
+import * as events from 'aws-cdk-lib/aws-events';
+import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import { SqsEventSource } from 'aws-cdk-lib/aws-lambda-event-sources';
 import * as logs from 'aws-cdk-lib/aws-logs';
-import * as s3 from 'aws-cdk-lib/aws-s3';
-import * as s3n from 'aws-cdk-lib/aws-s3-notifications';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import { Construct } from 'constructs';
 
@@ -17,46 +17,40 @@ export interface ProcessingConfig {
   maxConcurrency: number;
   /** SSM SecureString holding the API's DATABASE_URL. Created by hand, so the secret never enters CloudFormation. */
   databaseUrlParameter: string;
+  /** How often the sweep queues uploads whose confirmation never reached the API. */
+  sweepMinutes: number;
+}
+
+/** The Cloudflare R2 bucket that holds the photos. It is created in Cloudflare, not by this stack. */
+export interface R2Config {
+  accountId: string;
+  bucket: string;
+  /** SSM SecureStrings holding the R2 API token's keys, created by hand like the database URL. */
+  accessKeyIdParameter: string;
+  secretAccessKeyParameter: string;
 }
 
 export interface PhotosStackProps extends StackProps {
-  corsOrigins: string[];
   processing: ProcessingConfig;
+  r2: R2Config;
 }
 
-/** Originals uploaded by browsers land here; must match UPLOAD_PREFIX in backend/app/storage.py. */
-const UPLOAD_PREFIX = 'uploads/';
-
 /**
- * Private bucket for event photos, and the pipeline that processes them.
- * Browsers upload and view through presigned URLs issued by the API, so the bucket is never public.
+ * The pipeline that processes event photos. The photos themselves live in a private Cloudflare R2
+ * bucket; browsers upload and view them through presigned URLs issued by the API.
  *
- *   browser PUT uploads/... -> S3 event -> SQS queue -> Lambda (thumbnails + faces) -> S3 + database
- *                                          3 failed tries -> dead-letter queue
+ *   browser PUT to R2 -> API confirm -> SQS queue -> Lambda (thumbnails + faces) -> R2 + database
+ *                                       3 failed tries -> dead-letter queue
+ *   every few minutes: schedule -> Lambda sweep -> queues uploads whose confirm never arrived
  *
+ * R2 cannot notify SQS, which is why the API queues each upload and the sweep catches the rest.
  * Attach the managed policy to whatever identity the API server runs as (EC2 instance role or an IAM user).
  */
 export class PhotosStack extends Stack {
   constructor(scope: Construct, id: string, props: PhotosStackProps) {
     super(scope, id, props);
     const cfg = props.processing;
-
-    const bucket = new s3.Bucket(this, 'Bucket', {
-      bucketName: `clickque-photos-${this.account}`,
-      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
-      encryption: s3.BucketEncryption.S3_MANAGED,
-      enforceSSL: true,
-      removalPolicy: RemovalPolicy.RETAIN,
-      cors: [
-        {
-          allowedOrigins: props.corsOrigins,
-          allowedMethods: [s3.HttpMethods.PUT, s3.HttpMethods.GET, s3.HttpMethods.HEAD],
-          allowedHeaders: ['Content-Type'],
-          maxAge: 3600,
-        },
-      ],
-      lifecycleRules: [{ abortIncompleteMultipartUploadAfter: Duration.days(2) }],
-    });
+    const r2 = props.r2;
 
     // ---------- Processing queue ----------
 
@@ -75,11 +69,6 @@ export class PhotosStack extends Stack {
       encryption: sqs.QueueEncryption.SQS_MANAGED,
       enforceSSL: true,
       deadLetterQueue: { queue: deadLetters, maxReceiveCount: 3 },
-    });
-
-    // Only originals start processing; the web copies and thumbnails it writes live under buckets/.
-    bucket.addEventNotification(s3.EventType.OBJECT_CREATED, new s3n.SqsDestination(queue), {
-      prefix: UPLOAD_PREFIX,
     });
 
     // ---------- Processing Lambda ----------
@@ -103,26 +92,33 @@ export class PhotosStack extends Stack {
       memorySize: cfg.memoryMb,
       timeout: Duration.seconds(cfg.timeoutSeconds),
       logGroup,
-      environment: {
-        S3_BUCKET: bucket.bucketName,
-        S3_REGION: this.region,
-        DATABASE_URL_PARAM: cfg.databaseUrlParameter,
-      },
     });
 
-    bucket.grantReadWrite(processor);
+    const secrets: Record<string, string> = {
+      DATABASE_URL: cfg.databaseUrlParameter,
+      R2_ACCESS_KEY_ID: r2.accessKeyIdParameter,
+      R2_SECRET_ACCESS_KEY: r2.secretAccessKeyParameter,
+    };
+    // Secrets are read from SSM when a container starts (lambda_handler._load_secrets), never put in the environment here.
+    processor.addEnvironment(
+      'SECRET_PARAMS',
+      Object.entries(secrets)
+        .map(([name, param]) => `${name}=${param}`)
+        .join(','),
+    );
+    processor.addEnvironment('R2_ACCOUNT_ID', r2.accountId);
+    processor.addEnvironment('R2_BUCKET', r2.bucket);
+    processor.addEnvironment('SQS_QUEUE_URL', queue.queueUrl);
+
     processor.addToRolePolicy(
       new iam.PolicyStatement({
-        actions: ['ssm:GetParameter'],
-        resources: [
-          this.formatArn({
-            service: 'ssm',
-            resource: 'parameter',
-            resourceName: cfg.databaseUrlParameter.replace(/^\//, ''),
-          }),
-        ],
+        actions: ['ssm:GetParameters'],
+        resources: Object.values(secrets).map((param) =>
+          this.formatArn({ service: 'ssm', resource: 'parameter', resourceName: param.replace(/^\//, '') }),
+        ),
       }),
     );
+    queue.grantSendMessages(processor); // the sweep queues photos
 
     processor.addEventSource(
       new SqsEventSource(queue, {
@@ -132,6 +128,12 @@ export class PhotosStack extends Stack {
       }),
     );
 
+    new events.Rule(this, 'Sweep', {
+      description: 'Queues uploads whose confirmation never reached the API (R2 cannot notify SQS)',
+      schedule: events.Schedule.rate(Duration.minutes(cfg.sweepMinutes)),
+      targets: [new targets.LambdaFunction(processor, { event: events.RuleTargetInput.fromObject({ sweep: true }) })],
+    });
+
     // ---------- API access ----------
 
     const policy = new iam.ManagedPolicy(this, 'ApiAccess', {
@@ -139,17 +141,10 @@ export class PhotosStack extends Stack {
       // Changing the description replaces the policy, which would drop its hand-made attachment to the
       // API server's role. Keep it as is; the statements below can change freely.
       description: 'Lets the ClickQue API read, write and delete event photos',
-      statements: [
-        new iam.PolicyStatement({
-          actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject'],
-          resources: [bucket.arnForObjects('*')],
-        }),
-        new iam.PolicyStatement({ actions: ['s3:ListBucket'], resources: [bucket.bucketArn] }),
-        new iam.PolicyStatement({ actions: ['sqs:SendMessage'], resources: [queue.queueArn] }),
-      ],
+      // Photos are in R2 now (its own API token); the API only needs to queue them.
+      statements: [new iam.PolicyStatement({ actions: ['sqs:SendMessage'], resources: [queue.queueArn] })],
     });
 
-    new CfnOutput(this, 'BucketName', { value: bucket.bucketName });
     new CfnOutput(this, 'ApiPolicyArn', { value: policy.managedPolicyArn });
     new CfnOutput(this, 'QueueUrl', { value: queue.queueUrl, description: 'Set as SQS_QUEUE_URL in the API .env' });
     new CfnOutput(this, 'DeadLetterQueueUrl', { value: deadLetters.queueUrl });

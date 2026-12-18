@@ -1,9 +1,9 @@
 """Settings, read from the environment or backend/.env.
 
-ClickQue runs one way, the production way: Postgres for data, an AWS S3 bucket for photos, and
+ClickQue runs one way, the production way: Postgres for data, a Cloudflare R2 bucket for photos, and
 the SQS + Lambda stack (infra/, stack ClickQue-Photos) for photo processing. Run locally, it uses
-the same services. AWS credentials come from boto3's usual chain: the server's IAM role on EC2,
-or AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / an AWS profile anywhere else.
+the same services. R2 has its own keys (R2_*). AWS credentials, used only for SQS, come from boto3's
+usual chain: the server's IAM role on EC2, or AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / an AWS profile.
 
 check_env() stops the app at startup, with instructions, if anything required is missing.
 """
@@ -21,8 +21,10 @@ class Settings(BaseSettings):
     jwt_secret: str = ""
     frontend_url: str = ""
     cors_origins: str = ""
-    s3_bucket: str = ""
-    s3_region: str = ""
+    r2_account_id: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket: str = ""
     sqs_queue_url: str = ""
 
     # Optional
@@ -51,13 +53,15 @@ API_ENV = {
     "jwt_secret": "long random string that signs logins: python -c \"import secrets; print(secrets.token_urlsafe(48))\"",
     "frontend_url": "base URL of the app for guest links and QR codes, e.g. https://app.clickque.app",
     "cors_origins": "comma-separated origins allowed to call the API, e.g. https://app.clickque.app,https://clickque.app",
-    "s3_bucket": "photos bucket: the BucketName output of `cd infra; npm run deploy:photos`",
-    "s3_region": "region of the photos bucket, e.g. ap-south-1",
+    "r2_account_id": "Cloudflare account id (Cloudflare dashboard > R2 > Account details)",
+    "r2_access_key_id": "access key id of an R2 API token with Object Read & Write on the photos bucket",
+    "r2_secret_access_key": "secret access key of that R2 API token",
+    "r2_bucket": "name of the R2 photos bucket, e.g. clickque-photos",
     "sqs_queue_url": "photos are processed by SQS + Lambda: the QueueUrl output of `cd infra; npm run deploy:photos`",
 }
 
-# The photo-processing Lambda only touches the database and the bucket.
-LAMBDA_ENV = ("database_url", "s3_bucket", "s3_region")
+# The photo-processing Lambda touches the database and the bucket, and its sweep sends to the queue.
+LAMBDA_ENV = ("database_url", "r2_account_id", "r2_access_key_id", "r2_secret_access_key", "r2_bucket", "sqs_queue_url")
 
 
 class MissingEnvError(RuntimeError):

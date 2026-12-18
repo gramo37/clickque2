@@ -10,16 +10,20 @@
   },
   "photos": {
     "region": "ap-south-1",
-    "corsOrigins": [
-      "https://app.clickque.app",
-      "http://localhost:5173"
-    ],
     "processing": {
       "_note": "Lambda photo processing. maxConcurrency stays under the account's Lambda limit in this region (10 by default); raise both together.",
       "memoryMb": 1536,
       "timeoutSeconds": 60,
       "maxConcurrency": 8,
-      "databaseUrlParameter": "/clickque/database-url"
+      "databaseUrlParameter": "/clickque/database-url",
+      "sweepMinutes": 10
+    },
+    "r2": {
+      "_note": "Create the bucket and an R2 API token (Object Read & Write, this bucket only) in Cloudflare, store the token's keys in these SSM SecureStrings, and set the bucket's CORS policy (README > Cloudflare R2).",
+      "accountId": "ed5bb85eafc56b5cc176954eb80a80f5",
+      "bucket": "clickque-photos",
+      "accessKeyIdParameter": "/clickque/r2-access-key-id",
+      "secretAccessKeyParameter": "/clickque/r2-secret-access-key"
     }
   }
 }

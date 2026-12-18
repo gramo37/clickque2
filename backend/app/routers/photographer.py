@@ -16,6 +16,7 @@ from ..schemas import (
     BucketOut,
     BucketUpdate,
     HandledIn,
+    PhotoDelete,
     PhotoOut,
     PhotoPage,
     ProfileOut,
@@ -150,14 +151,15 @@ def delete_bucket(bucket_id: int, user: User = Depends(require_photographer), db
 
 # ---------- Uploads ----------
 #
-# Browsers upload straight to S3 with presigned PUT URLs, so thousands of
+# Browsers upload straight to R2 with presigned PUT URLs, so thousands of
 # full-resolution photos never pass through this server. Flow:
 #   0. POST /upload-sessions when the photographer picks files -> a session that records the attempt
 #   1. POST /uploads with up to 100 file descriptions -> presigned URLs
-#   2. browser PUTs each file; its S3 event starts processing in the Lambda (SQS)
-#   3. POST /uploads/complete with the ids that succeeded -> shows them as pending sooner
+#   2. browser PUTs each file to R2
+#   3. POST /uploads/complete with the ids that succeeded -> pending, and sent to SQS for the Lambda
 #   4. POST /upload-sessions/{id}/finish with what succeeded, failed or was cancelled
-# A lost step 3 strands nothing: the S3 event from step 2 processes the photo anyway.
+# R2 cannot notify SQS, so step 3 is what starts processing. If it is lost (tab closed, network), the
+# Lambda's scheduled sweep finds the file in R2 and queues the photo within ~25 minutes (app/requeue.py).
 # Processing counts and the session's finish time are filled in by the Lambda (app/upload_sessions.py).
 
 
@@ -271,13 +273,17 @@ def complete_uploads(
     bucket_id: int, body: UploadComplete, user: User = Depends(require_photographer), db: Session = Depends(get_db)
 ):
     bucket = _own_bucket(db, user, bucket_id)
-    result = db.execute(
-        update(Photo)
-        .where(Photo.bucket_id == bucket.id, Photo.id.in_(body.photo_ids), Photo.status == PhotoStatus.uploading)
-        .values(status=PhotoStatus.pending)
+    ids = list(
+        db.scalars(
+            update(Photo)
+            .where(Photo.bucket_id == bucket.id, Photo.id.in_(body.photo_ids), Photo.status == PhotoStatus.uploading)
+            .values(status=PhotoStatus.pending)
+            .returning(Photo.id)
+        ).all()
     )
     db.commit()
-    return {"queued": result.rowcount}
+    # A failed send leaves them `pending`; the sweep queues pending photos older than 15 minutes.
+    return {"queued": jobs.send_photos(ids) if ids else 0}
 
 
 @router.get("/buckets/{bucket_id}/photos", response_model=PhotoPage)
@@ -325,6 +331,24 @@ def retry_failed(bucket_id: int, user: User = Depends(require_photographer), db:
     if ids:
         jobs.send_photos(ids)
     return {"queued": len(ids)}
+
+
+@router.post("/buckets/{bucket_id}/photos/delete")
+def delete_photos(bucket_id: int, body: PhotoDelete, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    bucket = _own_bucket(db, user, bucket_id)
+    photos = db.scalars(select(Photo).where(Photo.bucket_id == bucket.id, Photo.id.in_(set(body.photo_ids)))).all()
+    keys = [k for p in photos for k in (p.original_key, p.web_key, p.thumb_key) if k]
+    ids = [p.id for p in photos]
+    if ids:
+        db.execute(delete(Face).where(Face.photo_id.in_(ids)))
+        db.execute(delete(Photo).where(Photo.id.in_(ids)))
+    db.commit()
+    services.forget_bucket(bucket.id)
+    try:
+        storage.delete_keys(keys)
+    except Exception:
+        pass
+    return {"deleted": len(ids)}
 
 
 @router.delete("/photos/{photo_id}", status_code=204)

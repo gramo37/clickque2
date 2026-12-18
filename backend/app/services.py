@@ -1,6 +1,7 @@
 """Shared helpers used by several routers."""
 
 import threading
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -100,43 +101,92 @@ def bucket_out(db: Session, bucket: Bucket, profile: PhotographerProfile, counts
 # ---------- Face index cache ----------
 #
 # A wedding of 3,000 photos yields ~15,000 faces x 128 floats = ~7.5 MB.
-# We keep each bucket's matrix in memory and rebuild it when the face count
-# changes (i.e. the Lambda indexed more photos).
+# We keep each bucket's matrix in memory, with what a match result needs from
+# each photo, and rebuild it when the face count changes (the Lambda indexed
+# more photos, or photos were deleted). The database is a long way from the
+# API, so a match should cost one count query, not a reload.
 
-_cache: dict[int, tuple[int, np.ndarray, np.ndarray]] = {}
+
+@dataclass(frozen=True)
+class IndexedPhoto:
+    id: int
+    filename: str
+    original_key: str
+    web_key: str
+    thumb_key: str
+    width: int | None
+    height: int | None
+
+
+@dataclass(frozen=True)
+class _Index:
+    face_count: int
+    photo_ids: np.ndarray  # one per face
+    matrix: np.ndarray  # faces x 128
+    photos: dict[int, IndexedPhoto]
+
+
+_cache: dict[int, _Index] = {}
 _cache_lock = threading.Lock()
 
 
-def _bucket_index(db: Session, bucket_id: int) -> tuple[np.ndarray, np.ndarray]:
-    count = db.scalar(select(func.count(Face.id)).where(Face.bucket_id == bucket_id)) or 0
+def match_counts(db: Session, bucket_id: int) -> tuple[int, int]:
+    """Faces indexed and photos still being processed, in one round trip."""
+    faces_q = select(func.count(Face.id)).where(Face.bucket_id == bucket_id).scalar_subquery()
+    busy_q = (
+        select(func.count(Photo.id))
+        .where(Photo.bucket_id == bucket_id, Photo.status.in_((PhotoStatus.pending, PhotoStatus.processing)))
+        .scalar_subquery()
+    )
+    face_count, busy = db.execute(select(faces_q, busy_q)).one()
+    return face_count or 0, busy or 0
+
+
+def _bucket_index(db: Session, bucket_id: int, face_count: int) -> _Index:
     with _cache_lock:
         hit = _cache.get(bucket_id)
-        if hit and hit[0] == count:
-            return hit[1], hit[2]
-    rows = db.execute(select(Face.photo_id, Face.embedding).where(Face.bucket_id == bucket_id)).all()
+    if hit and hit.face_count == face_count:
+        return hit
+    rows = db.execute(
+        select(
+            Face.photo_id, Face.embedding, Photo.filename, Photo.original_key,
+            Photo.web_key, Photo.thumb_key, Photo.width, Photo.height,
+        )
+        .join(Photo, Photo.id == Face.photo_id)
+        .where(Face.bucket_id == bucket_id, Photo.status == PhotoStatus.ready)
+    ).all()
+    photos = {
+        r.photo_id: IndexedPhoto(r.photo_id, r.filename, r.original_key, r.web_key, r.thumb_key, r.width, r.height)
+        for r in rows
+        if r.web_key and r.thumb_key
+    }
+    rows = [r for r in rows if r.photo_id in photos]
     if rows:
-        photo_ids = np.fromiter((r[0] for r in rows), dtype=np.int64, count=len(rows))
-        matrix = np.vstack([faces.from_bytes(r[1]) for r in rows])
+        photo_ids = np.fromiter((r.photo_id for r in rows), dtype=np.int64, count=len(rows))
+        matrix = np.vstack([faces.from_bytes(r.embedding) for r in rows])
     else:
         photo_ids = np.empty(0, dtype=np.int64)
         matrix = np.empty((0, 128), dtype=np.float32)
+    # Keyed by the count the caller saw, so the next match with the same count is a hit.
+    index = _Index(face_count, photo_ids, matrix, photos)
     with _cache_lock:
-        _cache[bucket_id] = (len(rows), photo_ids, matrix)
-    return photo_ids, matrix
+        _cache[bucket_id] = index
+    return index
 
 
-def match_photos(db: Session, bucket_id: int, selfie: np.ndarray) -> list[tuple[int, float]]:
-    """Photo ids containing the selfie's face, best match first."""
-    photo_ids, matrix = _bucket_index(db, bucket_id)
-    if len(photo_ids) == 0:
+def match_photos(db: Session, bucket_id: int, selfie: np.ndarray, face_count: int) -> list[tuple[IndexedPhoto, float]]:
+    """Photos containing the selfie's face, best match first. face_count comes from match_counts."""
+    index = _bucket_index(db, bucket_id, face_count)
+    if len(index.photo_ids) == 0:
         return []
-    sims = matrix @ selfie
+    sims = index.matrix @ selfie
     keep = sims >= get_settings().face_match_threshold
     best: dict[int, float] = {}
-    for pid, sim in zip(photo_ids[keep].tolist(), sims[keep].tolist()):
+    for pid, sim in zip(index.photo_ids[keep].tolist(), sims[keep].tolist()):
         if sim > best.get(pid, -1.0):
             best[pid] = sim
-    return sorted(best.items(), key=lambda kv: kv[1], reverse=True)
+    ranked = sorted(best.items(), key=lambda kv: kv[1], reverse=True)
+    return [(index.photos[pid], sim) for pid, sim in ranked]
 
 
 def forget_bucket(bucket_id: int) -> None:

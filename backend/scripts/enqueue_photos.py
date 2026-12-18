@@ -1,6 +1,6 @@
 """Send photos that were never processed to the SQS processing queue.
 
-For photos uploaded before the queue existed (no S3 event will come for them), or after an outage.
+For photos stuck after an outage, or failed ones worth another try (the Lambda's sweep skips failed photos).
 Queues every photo that is pending, failed, stuck in processing, or still `uploading` with its file
 already in storage, leaving alone photos touched in the last 15 minutes. Needs the same settings as
 the API (backend/.env). Admins can do the same from the app: Admin > Processing > Queue photos.

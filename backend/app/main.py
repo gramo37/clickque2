@@ -22,7 +22,7 @@ def init_app_state() -> None:
     try:
         storage.check_bucket()
     except Exception as e:  # a storage hiccup shouldn't keep the API down; uploads will show the error
-        log.warning("Could not reach the photos bucket %s: %s", settings.s3_bucket, e)
+        log.warning("Could not reach the photos bucket %s: %s", settings.r2_bucket, e)
 
 
 @asynccontextmanager

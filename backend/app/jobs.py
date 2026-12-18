@@ -1,8 +1,8 @@
 """Sends photos to the processing queue (SQS_QUEUE_URL).
 
-New uploads reach the queue on their own through S3 events. The API only sends
-photos that need processing again: retries, and originals uploaded before the queue existed.
-Messages look like {"photo_id": 123}; the Lambda accepts these and S3 event notifications.
+R2 has no events that reach SQS, so the API queues every photo itself: when the browser confirms an
+upload, on retries, and from the admin Processing page. A scheduled sweep in the Lambda queues uploads
+whose confirmation never arrived (app/requeue.py). Messages look like {"photo_id": 123}.
 """
 
 import json
@@ -19,8 +19,9 @@ def _client():
     # The queue URL names its region: https://sqs.ap-south-1.amazonaws.com/<account>/<name>
     host = urlparse(get_settings().sqs_queue_url).hostname or ""
     parts = host.split(".")
-    region = parts[1] if len(parts) > 2 and parts[0] == "sqs" else get_settings().s3_region
-    return boto3.client("sqs", region_name=region)
+    if len(parts) < 3 or parts[0] != "sqs":
+        raise RuntimeError(f"SQS_QUEUE_URL should look like https://sqs.<region>.amazonaws.com/..., not {host}")
+    return boto3.client("sqs", region_name=parts[1])
 
 
 def send_photos(photo_ids: list[int]) -> int:
