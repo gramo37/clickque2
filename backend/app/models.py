@@ -41,6 +41,20 @@ class PhotoStatus(str, enum.Enum):
     failed = "failed"
 
 
+class PaymentStatus(str, enum.Enum):
+    pending = "pending"  # checkout opened, not paid (yet)
+    paid = "paid"
+    failed = "failed"  # the last try failed; the same checkout can still succeed
+    refunded = "refunded"
+
+
+class WebhookStatus(str, enum.Enum):
+    processed = "processed"
+    ignored = "ignored"  # genuine, but not about something we act on
+    failed = "failed"  # our code broke on it; Dodo sends it again
+    refused = "refused"  # not signed with our secret
+
+
 class User(Base):
     __tablename__ = "clickque_users"
 
@@ -82,6 +96,7 @@ class PhotographerProfile(Base):
     link_expiry_days: Mapped[int] = mapped_column(Integer, default=30)
     plan: Mapped[str] = mapped_column(String(20), default="custom")  # a key of plans.PLANS, or custom
     max_storage_gb: Mapped[int | None] = mapped_column(Integer)  # None: no storage limit
+    plan_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # None: no end date
     # The free trial covers one event: set when a trial account deletes an event that had photos.
     trial_used: Mapped[bool] = mapped_column(Boolean, default=False)
 
@@ -195,6 +210,47 @@ class Booking(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
+class Payment(Base):
+    """One checkout for a plan at Dodo Payments (billing.py)."""
+
+    __tablename__ = "clickque_payments"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    photographer_id: Mapped[int] = mapped_column(ForeignKey("clickque_users.id", ondelete="CASCADE"), index=True)
+    plan: Mapped[str] = mapped_column(String(20))
+    billing: Mapped[str] = mapped_column(String(20))  # once | monthly | yearly
+    environment: Mapped[str] = mapped_column(String(20))  # test_mode | live_mode
+    status: Mapped[PaymentStatus] = mapped_column(
+        Enum(PaymentStatus, native_enum=False, length=20), default=PaymentStatus.pending
+    )
+    checkout_session_id: Mapped[str | None] = mapped_column(String(100), unique=True)
+    dodo_payment_id: Mapped[str | None] = mapped_column(String(100), unique=True)
+    amount: Mapped[int | None] = mapped_column(Integer)  # charged, with tax, in paise
+    currency: Mapped[str | None] = mapped_column(String(3))
+    error: Mapped[str | None] = mapped_column(Text)  # why the last try failed
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class WebhookEvent(Base):
+    """A webhook call from Dodo, for the admin's Payments page. One row per event: repeats add to `attempts`.
+
+    The body is not kept: it holds billing addresses and card details.
+    """
+
+    __tablename__ = "clickque_webhook_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    webhook_id: Mapped[str] = mapped_column(String(120), unique=True)  # Dodo's id, the same on every retry
+    kind: Mapped[str] = mapped_column(String(80))  # e.g. payment.succeeded
+    payment_id: Mapped[int | None] = mapped_column(ForeignKey("clickque_payments.id", ondelete="SET NULL"), index=True)
+    status: Mapped[WebhookStatus] = mapped_column(Enum(WebhookStatus, native_enum=False, length=20))
+    error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, default=1)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 class Enquiry(Base):
     """Messages for the admin: photographers asking for a paid plan."""
 
@@ -213,6 +269,8 @@ class Enquiry(Base):
 __all__ = [
     "Role",
     "PhotoStatus",
+    "PaymentStatus",
+    "WebhookStatus",
     "User",
     "PhotographerProfile",
     "Bucket",
@@ -220,5 +278,7 @@ __all__ = [
     "Photo",
     "Face",
     "Booking",
+    "Payment",
+    "WebhookEvent",
     "Enquiry",
 ]

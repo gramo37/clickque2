@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS clickque_photographer_profiles (
     link_expiry_days INTEGER NOT NULL,
     plan VARCHAR(20) NOT NULL DEFAULT 'custom',      -- free | event | solo | studio | custom
     max_storage_gb INTEGER,                          -- NULL: no storage limit
+    plan_ends_at TIMESTAMP WITH TIME ZONE,           -- NULL: no end date
     trial_used BOOLEAN NOT NULL DEFAULT FALSE        -- a trial account deleted an event that had photos
 );
 
@@ -135,6 +136,37 @@ CREATE TABLE IF NOT EXISTS clickque_bookings (
 CREATE INDEX IF NOT EXISTS ix_clickque_bookings_photographer_id ON clickque_bookings (photographer_id);
 CREATE INDEX IF NOT EXISTS ix_clickque_bookings_created_at ON clickque_bookings (created_at);
 
+CREATE TABLE IF NOT EXISTS clickque_payments (
+    id SERIAL PRIMARY KEY,
+    photographer_id INTEGER NOT NULL REFERENCES clickque_users (id) ON DELETE CASCADE,
+    plan VARCHAR(20) NOT NULL,
+    billing VARCHAR(20) NOT NULL,                    -- once | monthly | yearly
+    environment VARCHAR(20) NOT NULL,                -- test_mode | live_mode
+    status VARCHAR(20) NOT NULL,                     -- pending | paid | failed | refunded
+    checkout_session_id VARCHAR(100) UNIQUE,
+    dodo_payment_id VARCHAR(100) UNIQUE,
+    amount INTEGER,                                  -- charged, with tax, in paise
+    currency VARCHAR(3),
+    error TEXT,                                      -- why the last try failed
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    paid_at TIMESTAMP WITH TIME ZONE
+);
+CREATE INDEX IF NOT EXISTS ix_clickque_payments_photographer_id ON clickque_payments (photographer_id);
+
+CREATE TABLE IF NOT EXISTS clickque_webhook_events (
+    id SERIAL PRIMARY KEY,
+    webhook_id VARCHAR(120) NOT NULL UNIQUE,         -- Dodo's id, the same on every retry
+    kind VARCHAR(80) NOT NULL,                       -- e.g. payment.succeeded
+    payment_id INTEGER REFERENCES clickque_payments (id) ON DELETE SET NULL,
+    status VARCHAR(20) NOT NULL,                     -- processed | ignored | failed | refused
+    error TEXT,
+    attempts INTEGER NOT NULL,
+    received_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    last_at TIMESTAMP WITH TIME ZONE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_clickque_webhook_events_payment_id ON clickque_webhook_events (payment_id);
+CREATE INDEX IF NOT EXISTS ix_clickque_webhook_events_last_at ON clickque_webhook_events (last_at);
+
 CREATE TABLE IF NOT EXISTS clickque_enquiries (
     id SERIAL PRIMARY KEY,
     name VARCHAR(120) NOT NULL,
@@ -160,5 +192,11 @@ CREATE INDEX IF NOT EXISTS ix_clickque_photos_upload_session_id ON clickque_phot
 ALTER TABLE clickque_photographer_profiles ADD COLUMN IF NOT EXISTS plan VARCHAR(20) NOT NULL DEFAULT 'custom';
 ALTER TABLE clickque_photographer_profiles ADD COLUMN IF NOT EXISTS max_storage_gb INTEGER;
 ALTER TABLE clickque_photographer_profiles ADD COLUMN IF NOT EXISTS trial_used BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- 2026-12-19: when a paid plan ends (payments themselves are a new table, in part 1)
+ALTER TABLE clickque_photographer_profiles ADD COLUMN IF NOT EXISTS plan_ends_at TIMESTAMP WITH TIME ZONE;
+
+-- 2026-12-19: why a payment failed (webhook calls are a new table, in part 1)
+ALTER TABLE clickque_payments ADD COLUMN IF NOT EXISTS error TEXT;
 
 COMMIT;

@@ -1,4 +1,4 @@
-import type { PlanKey } from './plans'
+import type { Billing, PlanKey } from './plans'
 
 export type Role = 'admin' | 'photographer'
 
@@ -23,9 +23,58 @@ export interface Profile {
   max_photos_per_bucket: number
   link_expiry_days: number
   plan: PlanKey
+  plan_ends_at: string | null
   max_storage_gb: number | null
   trial_used: boolean
   storage_used_bytes: number
+}
+
+export interface Payment {
+  id: number
+  plan: PlanKey
+  billing: Billing
+  environment: 'test_mode' | 'live_mode'
+  status: 'pending' | 'paid' | 'failed' | 'refunded'
+  amount: number | null
+  currency: string | null
+  paid_at: string | null
+}
+
+export interface AdminPayment extends Payment {
+  studio_name: string | null
+  photographer_email: string
+  error: string | null
+  dodo_payment_id: string | null
+  created_at: string
+  /** The latest webhook call about this payment. Null: there was none. */
+  webhook_status: WebhookStatus | null
+  webhook_kind: string | null
+}
+
+export type WebhookStatus = 'processed' | 'ignored' | 'failed' | 'refused'
+
+export interface WebhookCall {
+  id: number
+  kind: string
+  payment_id: number | null
+  status: WebhookStatus
+  error: string | null
+  attempts: number
+  received_at: string
+  last_at: string
+}
+
+export interface AdminPayments {
+  payments: AdminPayment[]
+  webhooks: WebhookCall[]
+  webhook_ready: boolean
+}
+
+export interface BillingInfo {
+  /** False: no online payment, so photographers send a plan request instead. */
+  online: boolean
+  test_mode: boolean
+  payments: Payment[]
 }
 
 export interface Photographer {
@@ -41,6 +90,7 @@ export interface Photographer {
   max_photos_per_bucket: number
   link_expiry_days: number
   plan: PlanKey
+  plan_ends_at: string | null
   max_storage_gb: number | null
   bucket_count: number
   photo_count: number

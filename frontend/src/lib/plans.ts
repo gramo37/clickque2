@@ -1,5 +1,6 @@
 /** What the app shows about each plan. The server holds the limits it enforces (backend/app/plans.py). */
 export type PlanKey = 'free' | 'event' | 'solo' | 'studio' | 'custom'
+export type PaidPlan = 'event' | 'solo' | 'studio'
 export type Billing = 'once' | 'monthly' | 'yearly'
 
 export const PLAN_NAMES: Record<PlanKey, string> = {
@@ -10,7 +11,7 @@ export const PLAN_NAMES: Record<PlanKey, string> = {
   custom: 'Custom',
 }
 
-export const PLAN_PRICES: Record<string, Partial<Record<Billing, string>>> = {
+export const PLAN_PRICES: Record<PaidPlan, Partial<Record<Billing, string>>> = {
   event: { once: '₹499 per event' },
   solo: { monthly: '₹599 per month', yearly: '₹4,999 per year' },
   studio: { monthly: '₹1,199 per month', yearly: '₹9,999 per year' },
@@ -26,12 +27,13 @@ export const PLAN_LIMITS: Partial<Record<PlanKey, { max_buckets: number; max_pho
 
 /** The admin form's largest bucket limit stands for "unlimited". */
 export const UNLIMITED_BUCKETS = 10000
-export const PLANS_URL = 'https://clickque.app/#pricing'
 
 /** The plan a website link asks for, e.g. /signup?plan=solo&billing=yearly. Null if it is not one we sell. */
 export function wantedPlan(query: URLSearchParams) {
   const plan = query.get('plan') ?? ''
   const billing = (query.get('billing') ?? '') as Billing
-  const price = Object.hasOwn(PLAN_PRICES, plan) ? PLAN_PRICES[plan][billing] : undefined
-  return price ? { plan: plan as PlanKey, billing, price, name: PLAN_NAMES[plan as PlanKey] } : null
+  if (!Object.hasOwn(PLAN_PRICES, plan)) return null
+  const key = plan as PaidPlan
+  const price = PLAN_PRICES[key][billing]
+  return price ? { plan: key, billing, price, name: PLAN_NAMES[key] } : null
 }

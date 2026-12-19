@@ -1,12 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { Logo } from '../components/Shell'
 import { ErrorNote, Field } from '../components/ui'
 import { api, errorText } from '../lib/api'
 import { homeFor, useAuth } from '../lib/auth'
+import { askForPlan, openCheckout } from '../lib/billing'
 import { wantedPlan } from '../lib/plans'
+import type { BillingInfo } from '../lib/types'
 
-/** Create an account on the free trial. Plan buttons on the website add ?plan=&billing= to ask for a paid plan next. */
+/** Create an account on the free trial. Plan buttons on the website add ?plan=&billing= to go on to a paid plan. */
 export default function Signup() {
   const { user, loading, signup } = useAuth()
   const [query] = useSearchParams()
@@ -17,7 +19,7 @@ export default function Signup() {
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
 
   if (loading) return null
-  if (user) return wanted && user.role === 'photographer' && !user.must_change_password ? <AskForPlan wanted={wanted} email={user.email} /> : <Navigate to={homeFor(user)} replace />
+  if (user) return wanted && user.role === 'photographer' && !user.must_change_password ? <ChoosePlan wanted={wanted} email={user.email} /> : <Navigate to={homeFor(user)} replace />
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -39,7 +41,7 @@ export default function Signup() {
           <h1>Create your free account</h1>
           <p className="muted">
             {wanted
-              ? `You start on the free trial. Next, you can ask for ${wanted.name} at ${wanted.price}.`
+              ? `You start on the free trial. Next, you can get ${wanted.name} at ${wanted.price}.`
               : 'One event with 1,000 photos or 10 GB, whichever comes first. No card needed.'}
           </p>
         </div>
@@ -72,41 +74,50 @@ export default function Signup() {
   )
 }
 
-function AskForPlan({ wanted, email }: { wanted: NonNullable<ReturnType<typeof wantedPlan>>; email: string }) {
+function ChoosePlan({ wanted, email }: { wanted: NonNullable<ReturnType<typeof wantedPlan>>; email: string }) {
   const navigate = useNavigate()
+  const [info, setInfo] = useState<BillingInfo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
 
-  async function send() {
+  useEffect(() => {
+    api<BillingInfo>('/api/me/billing').then(setInfo).catch((e) => setError(errorText(e)))
+  }, [])
+
+  async function go() {
     setBusy(true)
     setError(null)
     try {
-      await api('/api/me/plan-request', { body: { plan: wanted.plan, billing: wanted.billing } })
+      if (info?.online) return await openCheckout(wanted.plan, wanted.billing) // leaves this page, so stay busy
+      await askForPlan(wanted.plan, wanted.billing)
       setSent(true)
     } catch (err) {
       setError(errorText(err))
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
 
+  const online = info?.online
   return (
     <div className="auth">
       <div className="card stack" aria-live="polite">
         <Logo />
         <div className="stack-sm">
-          <h1>{sent ? 'Request sent' : `Ask for ${wanted.name}`}</h1>
+          <h1>{sent ? 'Request sent' : online ? `Pay for ${wanted.name}` : `Ask for ${wanted.name}`}</h1>
           <p className="muted">
             {sent
               ? `We will write to ${email} to arrange payment for ${wanted.name}, ${wanted.price}. You can keep using your account until then.`
-              : `${wanted.price}. Send us a request and we write to ${email} to arrange payment. Nothing is charged now.`}
+              : online
+                ? `${wanted.price}. You pay on the next page. It is one payment and does not renew by itself.`
+                : `${wanted.price}. Send us a request and we write to ${email} to arrange payment. Nothing is charged now.`}
           </p>
         </div>
+        {online && info.test_mode && <div className="alert alert-warning">Payments are in test mode. Use a test card; no money is taken.</div>}
         <ErrorNote error={error} />
         {!sent && (
-          <button className="btn btn-primary btn-block" disabled={busy} onClick={send}>
-            {busy ? 'Sending…' : 'Send request'}
+          <button className="btn btn-primary btn-block" disabled={busy || !info} onClick={go}>
+            {online ? (busy ? 'Opening payment…' : 'Continue to payment') : busy ? 'Sending…' : 'Send request'}
           </button>
         )}
         <button className={`btn btn-block ${sent ? 'btn-primary' : 'btn-ghost'}`} onClick={() => navigate('/dashboard', { replace: true })}>

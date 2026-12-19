@@ -10,7 +10,7 @@ from .config import check_env, get_settings
 check_env()
 
 from . import faces, storage  # noqa: E402
-from .routers import admin, auth, guest, photographer  # noqa: E402
+from .routers import admin, auth, billing, guest, photographer  # noqa: E402
 
 log = logging.getLogger("clickque")
 
@@ -40,7 +40,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-for r in (auth.router, admin.router, photographer.router, guest.router):
+for r in (auth.router, admin.router, photographer.router, billing.router, guest.router):
     app.include_router(r)
 
 

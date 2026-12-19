@@ -129,6 +129,7 @@ def list_buckets(user: User = Depends(require_photographer), db: Session = Depen
 @router.post("/buckets", response_model=BucketOut, status_code=201)
 def create_bucket(body: BucketCreate, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
     profile = _lock_profile(db, user)
+    services.check_plan_active(profile)
     existing = db.scalar(select(func.count(Bucket.id)).where(Bucket.photographer_id == user.id)) or 0
     limit = profile.max_buckets
     if profile.plan == "free" and (existing >= limit or profile.trial_used):

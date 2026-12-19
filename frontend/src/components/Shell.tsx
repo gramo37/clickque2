@@ -1,4 +1,4 @@
-import { CalendarCheck, Cpu, Images, Inbox, LogOut, Palette, ShieldCheck, UploadCloud, Users } from 'lucide-react'
+import { CalendarCheck, CreditCard, Cpu, Images, Inbox, LogOut, Palette, ShieldCheck, UploadCloud, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
@@ -9,6 +9,7 @@ const ADMIN_NAV: NavItem[] = [
   { to: '/admin', label: 'Photographers', icon: <Users size={18} />, end: true },
   { to: '/admin/uploads', label: 'Uploads', icon: <UploadCloud size={18} /> },
   { to: '/admin/processing', label: 'Processing', icon: <Cpu size={18} /> },
+  { to: '/admin/payments', label: 'Payments', icon: <CreditCard size={18} /> },
   { to: '/admin/enquiries', label: 'Enquiries', icon: <Inbox size={18} /> },
   { to: '/admin/admins', label: 'Admins', icon: <ShieldCheck size={18} /> },
 ]
@@ -17,6 +18,7 @@ const PHOTOGRAPHER_NAV: NavItem[] = [
   { to: '/dashboard', label: 'Buckets', icon: <Images size={18} />, end: true },
   { to: '/dashboard/bookings', label: 'Bookings', icon: <CalendarCheck size={18} /> },
   { to: '/dashboard/branding', label: 'Branding', icon: <Palette size={18} /> },
+  { to: '/dashboard/plan', label: 'Plan', icon: <CreditCard size={18} /> },
 ]
 
 /** The ClickQue mark: a camera with a check in the lens. Colors follow the theme tokens. */

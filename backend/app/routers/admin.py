@@ -6,14 +6,28 @@ from ..config import get_settings
 from ..db import get_db
 from ..deps import require_admin
 from .. import requeue, services, upload_sessions
-from ..models import Bucket, Enquiry, Photo, PhotographerProfile, PhotoStatus, Role, UploadSession, User
+from ..models import (
+    Bucket,
+    Enquiry,
+    Payment,
+    Photo,
+    PhotographerProfile,
+    PhotoStatus,
+    Role,
+    UploadSession,
+    User,
+    WebhookEvent,
+)
 from ..schemas import (
     AdminCreate,
     AdminCreated,
     AdminOut,
+    AdminPaymentOut,
+    AdminPayments,
     AdminStats,
     EnquiryOut,
     HandledIn,
+    PaymentOut,
     PhotographerCreate,
     PhotographerCreated,
     PhotographerOut,
@@ -22,6 +36,7 @@ from ..schemas import (
     RequeueOut,
     UnprocessedBucket,
     UploadSessionOut,
+    WebhookEventOut,
 )
 from ..security import generate_temp_password, hash_password
 
@@ -55,6 +70,7 @@ def _photographer_out(db: Session, user: User) -> PhotographerOut:
         max_photos_per_bucket=p.max_photos_per_bucket,
         link_expiry_days=p.link_expiry_days,
         plan=p.plan,
+        plan_ends_at=p.plan_ends_at,
         max_storage_gb=p.max_storage_gb,
         bucket_count=bucket_count,
         photo_count=photo_count,
@@ -121,6 +137,8 @@ def update_photographer(user_id: int, body: PhotographerUpdate, db: Session = De
     data = body.model_dump(exclude_unset=True)
     if "is_active" in data:
         user.is_active = data.pop("is_active")
+    if data.get("plan", user.profile.plan) != user.profile.plan:
+        user.profile.plan_ends_at = None  # the old plan's end date; a new one can come with this update
     for key, value in data.items():
         if key in CONFIG_FIELDS and value is None:
             continue
@@ -152,6 +170,40 @@ def list_uploads(photographer_id: int | None = None, limit: int = 200, db: Sessi
     if photographer_id is not None:
         query = query.where(UploadSession.photographer_id == photographer_id)
     return [upload_sessions.to_out(s, studio, email) for s, studio, email in db.execute(query).all()]
+
+
+@router.get("/payments", response_model=AdminPayments)
+def list_payments(db: Session = Depends(get_db)):
+    """Every attempt to pay, newest first, with what Dodo's webhook said about it, and the latest webhook calls."""
+    rows = db.execute(
+        select(Payment, PhotographerProfile.studio_name, User.email)
+        .join(User, User.id == Payment.photographer_id)
+        .outerjoin(PhotographerProfile, PhotographerProfile.user_id == User.id)
+        .order_by(Payment.id.desc())
+        .limit(200)
+    ).all()
+    about = select(WebhookEvent).where(WebhookEvent.payment_id.in_([p.id for p, _, _ in rows]))
+    latest = {e.payment_id: e for e in db.scalars(about.order_by(WebhookEvent.last_at))}
+    return AdminPayments(
+        payments=[
+            AdminPaymentOut(
+                **PaymentOut.model_validate(p).model_dump(),
+                studio_name=studio,
+                photographer_email=email,
+                error=p.error,
+                dodo_payment_id=p.dodo_payment_id,
+                created_at=p.created_at,
+                webhook_status=latest[p.id].status.value if p.id in latest else None,
+                webhook_kind=latest[p.id].kind if p.id in latest else None,
+            )
+            for p, studio, email in rows
+        ],
+        webhooks=[
+            WebhookEventOut.model_validate(e)
+            for e in db.scalars(select(WebhookEvent).order_by(WebhookEvent.last_at.desc()).limit(100))
+        ],
+        webhook_ready=bool(get_settings().dodo_payments_webhook_key.strip()),
+    )
 
 
 @router.get("/enquiries", response_model=list[EnquiryOut])

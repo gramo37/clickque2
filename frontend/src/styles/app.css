@@ -514,6 +514,10 @@ html {
     color: var(--text-2);
     text-decoration: none;
   }
+  /* Six tabs (admin) only fit a 375px phone with smaller labels */
+  .mobile-nav:has(a:nth-child(6)) a {
+    font-size: 10px;
+  }
   .mobile-nav a.active {
     color: var(--link);
     font-weight: 700;
@@ -586,6 +590,86 @@ html {
     align-items: center;
     gap: 32px;
   }
+}
+
+/* ---------- Plan page ---------- */
+
+.switch {
+  display: flex;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+
+.switch button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-2);
+  font: 600 14px/1.2 var(--font-body);
+  cursor: pointer;
+}
+
+.switch button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--on-accent-soft);
+}
+
+.plan-note {
+  margin-bottom: 16px;
+}
+
+.plan-grid {
+  display: grid;
+  gap: 16px;
+  margin: 16px 0 32px;
+}
+
+@media (min-width: 860px) {
+  .plan-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.plan-option {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.plan-option .plan-price {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.plan-option ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-option li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-option li svg {
+  color: var(--success);
+}
+
+.plan-option .btn,
+.plan-option .alert {
+  margin-top: auto;
+}
+
+.payment-result {
+  max-width: 480px;
+  margin: 0 auto;
 }
 
 /* ---------- Tables / lists ---------- */

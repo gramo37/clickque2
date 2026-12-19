@@ -6,6 +6,7 @@ import { AuthProvider, homeFor, useAuth } from './lib/auth'
 import type { Role } from './lib/types'
 import AdminAdmins from './pages/admin/Admins'
 import AdminEnquiries from './pages/admin/Enquiries'
+import AdminPayments from './pages/admin/Payments'
 import AdminPhotographers from './pages/admin/Photographers'
 import AdminProcessing from './pages/admin/Processing'
 import AdminUploads from './pages/admin/Uploads'
@@ -14,6 +15,8 @@ import Bookings from './pages/dashboard/Bookings'
 import Branding from './pages/dashboard/Branding'
 import BucketDetail from './pages/dashboard/BucketDetail'
 import Buckets from './pages/dashboard/Buckets'
+import PaymentResult from './pages/dashboard/PaymentResult'
+import Plan from './pages/dashboard/Plan'
 import GuestPage from './pages/guest/GuestPage'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
@@ -48,6 +51,7 @@ export default function App() {
               <Route path="/admin" element={<AdminPhotographers />} />
               <Route path="/admin/uploads" element={<AdminUploads />} />
               <Route path="/admin/processing" element={<AdminProcessing />} />
+              <Route path="/admin/payments" element={<AdminPayments />} />
               <Route path="/admin/enquiries" element={<AdminEnquiries />} />
               <Route path="/admin/admins" element={<AdminAdmins />} />
             </Route>
@@ -56,6 +60,8 @@ export default function App() {
               <Route path="/dashboard/buckets/:id" element={<BucketDetail />} />
               <Route path="/dashboard/bookings" element={<Bookings />} />
               <Route path="/dashboard/branding" element={<Branding />} />
+              <Route path="/dashboard/plan" element={<Plan />} />
+              <Route path="/dashboard/plan/payments/:id" element={<PaymentResult />} />
             </Route>
             <Route path="*" element={<Home />} />
           </Routes>

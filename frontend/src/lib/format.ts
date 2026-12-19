@@ -3,6 +3,9 @@ const dateTimeFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 
 
 export const formatDate = (iso: string | null | undefined) => (iso ? dateFmt.format(new Date(iso)) : '')
 export const formatDateTime = (iso: string) => dateTimeFmt.format(new Date(iso))
+/** 49900, 'INR' -> ₹499 */
+export const formatMoney = (minor: number | null, currency: string | null) =>
+  minor === null || !currency ? '' : new Intl.NumberFormat('en-IN', { style: 'currency', currency, trailingZeroDisplay: 'stripIfInteger' }).format(minor / 100)
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
 /** Readable text color (token-free: derived from a brand color supplied as data). */

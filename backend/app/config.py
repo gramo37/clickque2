@@ -9,8 +9,11 @@ check_env() stops the app at startup, with instructions, if anything required is
 """
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from .plans import PLANS
 
 
 class Settings(BaseSettings):
@@ -32,6 +35,12 @@ class Settings(BaseSettings):
     face_models_dir: str = "./models"
     face_match_threshold: float = 0.40
 
+    # Online payment (billing.py). Off while the API key is empty.
+    dodo_payments_environment: Literal["test_mode", "live_mode"] = "test_mode"
+    dodo_payments_api_key: str = ""
+    dodo_payments_webhook_key: str = ""
+    dodo_products: str = ""  # "event_once:pdt_...,solo_monthly:pdt_...", printed by scripts/create_dodo_products.py
+
     # Defaults applied to newly created photographers
     default_max_buckets: int = 5
     default_max_photos_per_bucket: int = 5000
@@ -40,6 +49,15 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def billing_enabled(self) -> bool:
+        return bool(self.dodo_payments_api_key.strip())
+
+    @property
+    def dodo_product_ids(self) -> dict[str, str]:
+        pairs = (p.split(":", 1) for p in self.dodo_products.split(",") if ":" in p)
+        return {key.strip(): product_id.strip() for key, product_id in pairs}
 
 
 @lru_cache
@@ -68,12 +86,28 @@ class MissingEnvError(RuntimeError):
     pass
 
 
+def _billing_problems(s: Settings) -> list[str]:
+    wanted = [f"{key}_{billing}" for key, plan in PLANS.items() for billing in plan.paise]
+    missing = [k for k in wanted if not s.dodo_product_ids.get(k)]
+    problems = []
+    if missing:
+        problems.append(
+            f"DODO_PRODUCTS has no product for {', '.join(missing)}: run `python scripts/create_dodo_products.py` "
+            "and copy the line it prints"
+        )
+    if s.dodo_payments_environment == "live_mode" and not s.dodo_payments_webhook_key.strip():
+        problems.append("DODO_PAYMENTS_WEBHOOK_KEY is not set: the signing secret of the webhook in Dodo (required in live_mode)")
+    return problems
+
+
 def check_env(required=tuple(API_ENV)) -> None:
     """Raise MissingEnvError, listing every problem at once, if the environment is not set up."""
     s = get_settings()
     problems = [f"{name.upper()} is not set: {API_ENV[name]}" for name in required if not getattr(s, name).strip()]
     if s.database_url.strip() and not s.database_url.startswith(("postgres://", "postgresql://", "postgresql+psycopg://")):
         problems.append("DATABASE_URL must be a Postgres URL (postgresql://...). Nothing else is supported.")
+    if s.billing_enabled and "jwt_secret" in required:  # the API, not the Lambda
+        problems += _billing_problems(s)
     if problems:
         raise MissingEnvError(
             "ClickQue is not set up, refusing to start:\n  - "

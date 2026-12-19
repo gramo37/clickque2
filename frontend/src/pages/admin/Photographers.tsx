@@ -114,6 +114,12 @@ export default function Photographers() {
                     <td className="tabular subtle" style={{ whiteSpace: 'nowrap' }}>
                       <span className={p.plan === 'free' ? 'badge badge-warning' : 'badge'}>{PLAN_NAMES[p.plan]}</span>
                       <br />
+                      {p.plan_ends_at && (
+                        <>
+                          {new Date(p.plan_ends_at) <= new Date() ? 'Ended' : 'Ends'} {formatDate(p.plan_ends_at)}
+                          <br />
+                        </>
+                      )}
                       {p.max_buckets >= UNLIMITED_BUCKETS ? 'Unlimited buckets' : plural(p.max_buckets, 'bucket')}
                       <br />
                       {p.max_photos_per_bucket.toLocaleString()} photos each
@@ -199,6 +205,13 @@ export default function Photographers() {
   )
 }
 
+/** A timestamp as the local yyyy-mm-dd a date input takes. */
+function localDay(iso: string | null | undefined) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+}
+
 function PhotographerForm({
   existing,
   onClose,
@@ -218,6 +231,7 @@ function PhotographerForm({
     link_expiry_days: String(existing?.link_expiry_days ?? 30),
     max_storage_gb: String(existing?.max_storage_gb ?? ''),
     plan: existing?.plan ?? ('custom' as PlanKey),
+    plan_ends_on: localDay(existing?.plan_ends_at),
     is_active: existing?.is_active ?? true,
   })
   const [error, setError] = useState<string | null>(null)
@@ -230,6 +244,7 @@ function PhotographerForm({
     setForm({
       ...form,
       plan,
+      plan_ends_on: plan === existing?.plan ? localDay(existing.plan_ends_at) : '',
       ...(l && {
         max_buckets: String(l.max_buckets),
         max_photos_per_bucket: String(l.max_photos_per_bucket),
@@ -253,9 +268,12 @@ function PhotographerForm({
       plan: form.plan,
       max_storage_gb: form.max_storage_gb ? Number(form.max_storage_gb) : null,
     }
+    // Sent only when changed, so saving other fields keeps the exact time a payment set.
+    const changed = form.plan_ends_on !== localDay(existing?.plan_ends_at) || form.plan !== existing?.plan
+    const endDate = changed ? { plan_ends_at: form.plan_ends_on ? new Date(`${form.plan_ends_on}T23:59:59`).toISOString() : null } : {}
     try {
       const res = existing
-        ? await api<Photographer>(`/api/admin/photographers/${existing.id}`, { method: 'PATCH', body: { ...body, is_active: form.is_active } })
+        ? await api<Photographer>(`/api/admin/photographers/${existing.id}`, { method: 'PATCH', body: { ...body, ...endDate, is_active: form.is_active } })
         : await api<Created>('/api/admin/photographers', { body: { ...body, email: form.email.trim() } })
       onSaved(res)
     } catch (err) {
@@ -308,6 +326,11 @@ function PhotographerForm({
             <input id="le" className="input" type="number" min={1} required value={form.link_expiry_days} onChange={set('link_expiry_days')} />
           </Field>
         </div>
+        {existing && (
+          <Field label="Plan ends on" hint="Leave empty for no end date. An online payment sets this by itself." htmlFor="pd">
+            <input id="pd" className="input" type="date" value={form.plan_ends_on} onChange={set('plan_ends_on')} />
+          </Field>
+        )}
         {existing && (
           <label className="row" style={{ minHeight: 44, cursor: 'pointer' }}>
             <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} style={{ width: 18, height: 18 }} />

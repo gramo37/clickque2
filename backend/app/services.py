@@ -62,8 +62,21 @@ def usage(db: Session, user_id: int, bucket_id: int | None = None) -> tuple[int,
     ).one()._tuple()
 
 
+def plan_ended(profile: PhotographerProfile) -> bool:
+    return profile.plan_ends_at is not None and aware(profile.plan_ends_at) <= datetime.now(timezone.utc)
+
+
+def check_plan_active(profile: PhotographerProfile) -> None:
+    """After a paid period, existing galleries stay up until their links expire, but nothing new can be added."""
+    if plan_ended(profile):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Your plan has ended. Renew it on the Plan page to add events and photos."
+        )
+
+
 def check_room(db: Session, profile: PhotographerProfile, bucket_id: int, files: int, size: int) -> None:
-    """Refuse an upload that would pass the plan's photo or storage limit."""
+    """Refuse an upload that would pass the plan's photo or storage limit, or comes after the plan ended."""
+    check_plan_active(profile)
     used, photos = usage(db, profile.user_id, bucket_id)
     room = max(profile.max_photos_per_bucket - photos, 0)
     if files > room:

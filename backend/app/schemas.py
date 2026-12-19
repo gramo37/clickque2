@@ -67,6 +67,7 @@ class ProfileOut(ORM):
     max_photos_per_bucket: int
     link_expiry_days: int
     plan: str
+    plan_ends_at: datetime | None
     max_storage_gb: int | None
     trial_used: bool
     storage_used_bytes: int
@@ -75,6 +76,56 @@ class ProfileOut(ORM):
 class PlanRequestIn(BaseModel):
     plan: Literal["event", "solo", "studio"]
     billing: Literal["once", "monthly", "yearly"]
+
+
+class CheckoutOut(BaseModel):
+    checkout_url: str
+
+
+class PaymentOut(ORM):
+    id: int
+    plan: str
+    billing: str
+    environment: str
+    status: str
+    amount: int | None
+    currency: str | None
+    paid_at: datetime | None
+
+
+class BillingOut(BaseModel):
+    online: bool
+    test_mode: bool
+    payments: list[PaymentOut]
+
+
+class AdminPaymentOut(PaymentOut):
+    """One attempt to pay, whatever came of it."""
+
+    studio_name: str | None
+    photographer_email: str
+    error: str | None
+    dodo_payment_id: str | None
+    created_at: datetime
+    webhook_status: str | None  # of the latest webhook call about it; None if there was none
+    webhook_kind: str | None
+
+
+class WebhookEventOut(ORM):
+    id: int
+    kind: str
+    payment_id: int | None
+    status: str
+    error: str | None
+    attempts: int
+    received_at: datetime
+    last_at: datetime
+
+
+class AdminPayments(BaseModel):
+    payments: list[AdminPaymentOut]
+    webhooks: list[WebhookEventOut]
+    webhook_ready: bool  # the signing secret is set
 
 
 class ProfileUpdate(BaseModel):
@@ -117,6 +168,7 @@ class PhotographerUpdate(BaseModel):
     link_expiry_days: int | None = Field(default=None, ge=1, le=3650)
     plan: PlanKey | None = None
     max_storage_gb: int | None = Field(default=None, ge=1, le=100_000)  # None: no limit
+    plan_ends_at: datetime | None = None  # None: no end date
     is_active: bool | None = None
 
 
@@ -133,6 +185,7 @@ class PhotographerOut(BaseModel):
     max_photos_per_bucket: int
     link_expiry_days: int
     plan: str
+    plan_ends_at: datetime | None
     max_storage_gb: int | None
     bucket_count: int
     photo_count: int

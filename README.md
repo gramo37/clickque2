@@ -15,7 +15,7 @@ infra/          AWS CDK: hosting for clickque.app and app.clickque.app, the phot
 2. **Photographer** signs in, is made to change the temp password, sets their branding (logo, color, contact details), creates a bucket per event and drops in thousands of photos. The browser uploads straight to Cloudflare R2 using presigned URLs, so photos never pass through the API server.
 3. **Processing Lambda** picks up each uploaded photo (API confirm -> SQS -> Lambda), makes a 1600px web copy and a 480px thumbnail, and stores a 128-number face embedding for every face it finds.
 4. **Guest** opens the link or QR, takes a selfie and gets their photos. The selfie is matched in memory and never stored. Photos load a few at a time in best-match order, so the first ones appear while the rest download. A **Book** button saves a booking request to the photographer's dashboard.
-5. **Sign-up and plans**: photographers create an account at `/signup` and start on the free trial. Plan buttons on clickque.app let them ask for a paid plan, which you see at `/admin/enquiries`. After they pay, pick their plan on the Photographers page. Plan limits are in `backend/app/plans.py`.
+5. **Sign-up and plans**: photographers create an account at `/signup` and start on the free trial. They buy a plan from the plan buttons on clickque.app or the **Plan** page, and it is set up as soon as Dodo Payments confirms the payment (see Payments). While online payment is off, they send a request you see at `/admin/enquiries`; after they pay, pick their plan on the Photographers page. Plan limits and prices are in `backend/app/plans.py`.
 
 ## Face matching
 
@@ -73,6 +73,51 @@ All variables are in `backend/.env.example`.
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 API token with Object Read & Write on that bucket |
 | `SQS_QUEUE_URL` | Processing queue (stack output `QueueUrl`) |
 | `FACE_MATCH_THRESHOLD` | Optional, see above |
+| `DODO_PAYMENTS_ENVIRONMENT`, `DODO_PAYMENTS_API_KEY`, `DODO_PRODUCTS`, `DODO_PAYMENTS_WEBHOOK_KEY` | Optional, see Payments |
+
+## Payments
+
+Plans are paid for through [Dodo Payments](https://dodopayments.com). Each is a one-time payment for one event, one month
+or one year, and never renews by itself, as the terms on clickque.app say. The code is `backend/app/billing.py`.
+Without `DODO_PAYMENTS_API_KEY`, online payment is off and photographers send a plan request instead.
+
+Try it in test mode (no real money):
+
+1. Run `backend/Script.sql` on the database: it adds `clickque_payments` and the plan end date.
+2. In the [Dodo dashboard](https://app.dodopayments.com) switch on **Test Mode** and create an API key (Developer > API Keys).
+3. In `backend/.env` set `DODO_PAYMENTS_ENVIRONMENT=test_mode` and `DODO_PAYMENTS_API_KEY=<key>`.
+4. From `backend/`:
+   ```powershell
+   pip install -r requirements.txt
+   python scripts/create_dodo_products.py    # creates the 5 plans in Dodo and prints a DODO_PRODUCTS line
+   ```
+   Put the line it prints in `backend/.env`, then start the API and the app.
+5. Sign in as a photographer, open **Plan** and buy one. Billing country India, and one of:
+
+   | Pay with | Result |
+   | --- | --- |
+   | Card `4576 2389 1277 1450`, expiry `06/32`, CVV `123` | succeeds |
+   | Card `4706 1312 1121 2123`, expiry `06/32`, CVV `123` | declined |
+   | UPI `success@upi` / `failure@upi` | succeeds / fails |
+
+   The page you return to asks Dodo how the payment went, so this works locally without a webhook.
+
+Webhook: it sets the plan when someone pays and closes the tab. In Dodo, Developer > Webhooks > Add endpoint
+`https://api.clickque.app/api/billing/webhook`, with the events `payment.succeeded`, `payment.failed`,
+`payment.cancelled` and `refund.succeeded`, and put its signing secret in `DODO_PAYMENTS_WEBHOOK_KEY`. To receive it
+locally, use Dodo's CLI (`dodo wh listen`, forwarding to `http://localhost:8000/api/billing/webhook`) or a tunnel.
+
+The admin's **Payments** page lists every attempt to pay and every webhook call with its result. The body of a webhook is
+not stored, as it holds billing addresses and card details.
+
+How plans behave: renewing the same plan adds to its end date; changing plan starts today. A single event adds one
+event and 50 GB to the account. After a paid period ends, galleries stay online until their links expire, but no events
+or photos can be added. A refund made in Dodo is shown on the Plan page but does not end the plan: change it on the
+Photographers page.
+
+Going live: repeat steps 2 to 4 with Test Mode off and `live_mode`, in `.env.production`. Never put test keys on the production
+server: anyone could get a plan with a test card. Also update clickque.app, which still says you write to people to arrange
+payment, and name Dodo in the privacy policy.
 
 ## Deploying
 

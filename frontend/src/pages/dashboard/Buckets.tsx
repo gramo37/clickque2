@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Empty, ErrorNote, Field, Modal, Skeleton } from '../../components/ui'
 import { api, errorText } from '../../lib/api'
 import { formatBytes, formatDate, plural } from '../../lib/format'
-import { PLAN_NAMES, PLANS_URL, UNLIMITED_BUCKETS } from '../../lib/plans'
+import { PLAN_NAMES, UNLIMITED_BUCKETS } from '../../lib/plans'
 import type { Bucket, Profile } from '../../lib/types'
 
 export default function Buckets() {
@@ -19,6 +19,7 @@ export default function Buckets() {
   }, [])
 
   const atLimit = profile && buckets ? buckets.length >= profile.max_buckets || (profile.plan === 'free' && profile.trial_used) : false
+  const ended = Boolean(profile?.plan_ends_at && new Date(profile.plan_ends_at) <= new Date())
 
   return (
     <>
@@ -32,15 +33,20 @@ export default function Buckets() {
             )}
           </p>
         </div>
-        <button className="btn btn-primary" onClick={() => setCreating(true)} disabled={atLimit} title={atLimit ? 'Bucket limit reached' : undefined}>
+        <button className="btn btn-primary" onClick={() => setCreating(true)} disabled={atLimit || ended} title={ended ? 'Your plan has ended' : atLimit ? 'Bucket limit reached' : undefined}>
           <Plus size={18} /> Create bucket
         </button>
       </div>
       <ErrorNote error={error} />
-      {profile && profile.max_storage_gb !== null && <PlanCard profile={profile} photos={buckets?.reduce((n, b) => n + b.photo_count, 0) ?? 0} full={atLimit} />}
-      {atLimit && profile?.plan !== 'free' && (
+      {profile && profile.max_storage_gb !== null && <PlanCard profile={profile} photos={buckets?.reduce((n, b) => n + b.photo_count, 0) ?? 0} full={atLimit || ended} />}
+      {ended && (
         <div className="alert alert-warning" style={{ marginBottom: 16 }}>
-          You have used all {profile?.max_buckets} buckets on your plan. Delete an old one or contact ClickQue to raise the limit.
+          Your plan ended on {formatDate(profile?.plan_ends_at)}. Galleries stay online until their links expire. <Link to="/dashboard/plan">Renew your plan</Link> to add events and photos.
+        </div>
+      )}
+      {atLimit && !ended && profile?.plan !== 'free' && (
+        <div className="alert alert-warning" style={{ marginBottom: 16 }}>
+          You have used all {profile?.max_buckets} buckets on your plan. Delete an old one or <Link to="/dashboard/plan">choose another plan</Link>.
         </div>
       )}
 
@@ -119,9 +125,9 @@ function PlanCard({ profile, photos, full }: { profile: Profile; photos: number;
           {profile.storage_used_bytes ? formatBytes(profile.storage_used_bytes) : '0 GB'} of {profile.max_storage_gb} GB used
         </p>
       </div>
-      <a className={full ? 'btn btn-primary' : 'btn'} href={PLANS_URL}>
+      <Link className={full ? 'btn btn-primary' : 'btn'} to="/dashboard/plan">
         See plans
-      </a>
+      </Link>
     </div>
   )
 }
