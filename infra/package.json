@@ -8,9 +8,12 @@
     "synth": "cdk synth --quiet",
     "deploy:web": "cdk deploy ClickQue-Web",
     "deploy:app": "cdk deploy ClickQue-App",
+    "deploy:api": "cdk deploy ClickQue-Backend",
     "deploy:photos": "cdk deploy ClickQue-Photos",
     "publish:web": "node publish.mjs web",
-    "publish:app": "node publish.mjs app"
+    "publish:app": "node publish.mjs app",
+    "publish:api": "node publish-api.mjs",
+    "publish:api:env": "node publish-api.mjs --env"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

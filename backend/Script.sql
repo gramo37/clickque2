@@ -1,5 +1,8 @@
 -- ClickQue database schema (PostgreSQL).
 --
+-- The database is shared with Inviteyaar (inviteyaar_*) and chess (chess_*), so every table here
+-- starts with clickque_. Never touch the other apps' tables.
+--
 -- Run it on a new database to create everything, or on an existing one to bring it up to date.
 -- Every statement is safe to run again: tables, indexes and columns that already exist are skipped.
 --
@@ -21,7 +24,7 @@ BEGIN;
 -- Part 1: tables, in dependency order
 -- ---------------------------------------------------------------------------
 
-CREATE TABLE IF NOT EXISTS users (
+CREATE TABLE IF NOT EXISTS clickque_users (
     id SERIAL PRIMARY KEY,
     email VARCHAR(255) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
@@ -30,11 +33,11 @@ CREATE TABLE IF NOT EXISTS users (
     is_active BOOLEAN NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
-CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users (email);
+CREATE UNIQUE INDEX IF NOT EXISTS ix_clickque_users_email ON clickque_users (email);
 
-CREATE TABLE IF NOT EXISTS photographer_profiles (
+CREATE TABLE IF NOT EXISTS clickque_photographer_profiles (
     id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL UNIQUE REFERENCES users (id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL UNIQUE REFERENCES clickque_users (id) ON DELETE CASCADE,
     studio_name VARCHAR(120) NOT NULL,
     contact_name VARCHAR(120),
     tagline VARCHAR(200),
@@ -46,24 +49,27 @@ CREATE TABLE IF NOT EXISTS photographer_profiles (
     logo_key VARCHAR(500),
     max_buckets INTEGER NOT NULL,
     max_photos_per_bucket INTEGER NOT NULL,
-    link_expiry_days INTEGER NOT NULL
+    link_expiry_days INTEGER NOT NULL,
+    plan VARCHAR(20) NOT NULL DEFAULT 'custom',      -- free | event | solo | studio | custom
+    max_storage_gb INTEGER,                          -- NULL: no storage limit
+    trial_used BOOLEAN NOT NULL DEFAULT FALSE        -- a trial account deleted an event that had photos
 );
 
-CREATE TABLE IF NOT EXISTS buckets (
+CREATE TABLE IF NOT EXISTS clickque_buckets (
     id SERIAL PRIMARY KEY,
-    photographer_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    photographer_id INTEGER NOT NULL REFERENCES clickque_users (id) ON DELETE CASCADE,
     name VARCHAR(160) NOT NULL,
     event_date VARCHAR(20),
     slug VARCHAR(32) NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
-CREATE INDEX IF NOT EXISTS ix_buckets_photographer_id ON buckets (photographer_id);
-CREATE UNIQUE INDEX IF NOT EXISTS ix_buckets_slug ON buckets (slug);
+CREATE INDEX IF NOT EXISTS ix_clickque_buckets_photographer_id ON clickque_buckets (photographer_id);
+CREATE UNIQUE INDEX IF NOT EXISTS ix_clickque_buckets_slug ON clickque_buckets (slug);
 
-CREATE TABLE IF NOT EXISTS upload_sessions (
+CREATE TABLE IF NOT EXISTS clickque_upload_sessions (
     id SERIAL PRIMARY KEY,
-    photographer_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    bucket_id INTEGER REFERENCES buckets (id) ON DELETE SET NULL,
+    photographer_id INTEGER NOT NULL REFERENCES clickque_users (id) ON DELETE CASCADE,
+    bucket_id INTEGER REFERENCES clickque_buckets (id) ON DELETE SET NULL,
     bucket_name VARCHAR(160) NOT NULL,               -- kept when the bucket is deleted
     files_total INTEGER NOT NULL,                    -- photos the photographer tried to upload
     skipped_count INTEGER NOT NULL,                  -- chosen files that weren't JPG/PNG/WebP
@@ -78,14 +84,14 @@ CREATE TABLE IF NOT EXISTS upload_sessions (
     upload_finished_at TIMESTAMP WITH TIME ZONE,
     processing_finished_at TIMESTAMP WITH TIME ZONE
 );
-CREATE INDEX IF NOT EXISTS ix_upload_sessions_photographer_id ON upload_sessions (photographer_id);
-CREATE INDEX IF NOT EXISTS ix_upload_sessions_bucket_id ON upload_sessions (bucket_id);
-CREATE INDEX IF NOT EXISTS ix_upload_sessions_started_at ON upload_sessions (started_at);
+CREATE INDEX IF NOT EXISTS ix_clickque_upload_sessions_photographer_id ON clickque_upload_sessions (photographer_id);
+CREATE INDEX IF NOT EXISTS ix_clickque_upload_sessions_bucket_id ON clickque_upload_sessions (bucket_id);
+CREATE INDEX IF NOT EXISTS ix_clickque_upload_sessions_started_at ON clickque_upload_sessions (started_at);
 
-CREATE TABLE IF NOT EXISTS photos (
+CREATE TABLE IF NOT EXISTS clickque_photos (
     id SERIAL PRIMARY KEY,
-    bucket_id INTEGER NOT NULL REFERENCES buckets (id) ON DELETE CASCADE,
-    upload_session_id INTEGER REFERENCES upload_sessions (id) ON DELETE SET NULL,
+    bucket_id INTEGER NOT NULL REFERENCES clickque_buckets (id) ON DELETE CASCADE,
+    upload_session_id INTEGER REFERENCES clickque_upload_sessions (id) ON DELETE SET NULL,
     filename VARCHAR(255) NOT NULL,
     content_type VARCHAR(80) NOT NULL,
     size_bytes INTEGER NOT NULL,
@@ -100,23 +106,23 @@ CREATE TABLE IF NOT EXISTS photos (
     created_at TIMESTAMP WITH TIME ZONE NOT NULL,
     processed_at TIMESTAMP WITH TIME ZONE
 );
-CREATE INDEX IF NOT EXISTS ix_photos_bucket_id ON photos (bucket_id);
-CREATE INDEX IF NOT EXISTS ix_photos_status ON photos (status);
+CREATE INDEX IF NOT EXISTS ix_clickque_photos_bucket_id ON clickque_photos (bucket_id);
+CREATE INDEX IF NOT EXISTS ix_clickque_photos_status ON clickque_photos (status);
 
-CREATE TABLE IF NOT EXISTS faces (
+CREATE TABLE IF NOT EXISTS clickque_faces (
     id SERIAL PRIMARY KEY,
-    photo_id INTEGER NOT NULL REFERENCES photos (id) ON DELETE CASCADE,
-    bucket_id INTEGER NOT NULL REFERENCES buckets (id) ON DELETE CASCADE,
+    photo_id INTEGER NOT NULL REFERENCES clickque_photos (id) ON DELETE CASCADE,
+    bucket_id INTEGER NOT NULL REFERENCES clickque_buckets (id) ON DELETE CASCADE,
     embedding BYTEA NOT NULL,                        -- float32, L2-normalised
     score FLOAT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS ix_faces_photo_id ON faces (photo_id);
-CREATE INDEX IF NOT EXISTS ix_faces_bucket_id ON faces (bucket_id);
+CREATE INDEX IF NOT EXISTS ix_clickque_faces_photo_id ON clickque_faces (photo_id);
+CREATE INDEX IF NOT EXISTS ix_clickque_faces_bucket_id ON clickque_faces (bucket_id);
 
-CREATE TABLE IF NOT EXISTS bookings (
+CREATE TABLE IF NOT EXISTS clickque_bookings (
     id SERIAL PRIMARY KEY,
-    photographer_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    bucket_id INTEGER REFERENCES buckets (id) ON DELETE SET NULL,
+    photographer_id INTEGER NOT NULL REFERENCES clickque_users (id) ON DELETE CASCADE,
+    bucket_id INTEGER REFERENCES clickque_buckets (id) ON DELETE SET NULL,
     name VARCHAR(120) NOT NULL,
     email VARCHAR(255),
     phone VARCHAR(40),
@@ -126,10 +132,10 @@ CREATE TABLE IF NOT EXISTS bookings (
     is_contacted BOOLEAN NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
-CREATE INDEX IF NOT EXISTS ix_bookings_photographer_id ON bookings (photographer_id);
-CREATE INDEX IF NOT EXISTS ix_bookings_created_at ON bookings (created_at);
+CREATE INDEX IF NOT EXISTS ix_clickque_bookings_photographer_id ON clickque_bookings (photographer_id);
+CREATE INDEX IF NOT EXISTS ix_clickque_bookings_created_at ON clickque_bookings (created_at);
 
-CREATE TABLE IF NOT EXISTS enquiries (
+CREATE TABLE IF NOT EXISTS clickque_enquiries (
     id SERIAL PRIMARY KEY,
     name VARCHAR(120) NOT NULL,
     email VARCHAR(255) NOT NULL,
@@ -139,15 +145,20 @@ CREATE TABLE IF NOT EXISTS enquiries (
     is_handled BOOLEAN NOT NULL,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
-CREATE INDEX IF NOT EXISTS ix_enquiries_created_at ON enquiries (created_at);
+CREATE INDEX IF NOT EXISTS ix_clickque_enquiries_created_at ON clickque_enquiries (created_at);
 
 -- ---------------------------------------------------------------------------
 -- Part 2: changes to tables that already exist. Append new changes at the end.
 -- ---------------------------------------------------------------------------
 
 -- 2026-12-09: link each photo to the upload session it arrived in
-ALTER TABLE photos ADD COLUMN IF NOT EXISTS upload_session_id INTEGER
-    REFERENCES upload_sessions (id) ON DELETE SET NULL;
-CREATE INDEX IF NOT EXISTS ix_photos_upload_session_id ON photos (upload_session_id);
+ALTER TABLE clickque_photos ADD COLUMN IF NOT EXISTS upload_session_id INTEGER
+    REFERENCES clickque_upload_sessions (id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS ix_clickque_photos_upload_session_id ON clickque_photos (upload_session_id);
+
+-- 2026-12-18: plans, a storage limit and the free trial
+ALTER TABLE clickque_photographer_profiles ADD COLUMN IF NOT EXISTS plan VARCHAR(20) NOT NULL DEFAULT 'custom';
+ALTER TABLE clickque_photographer_profiles ADD COLUMN IF NOT EXISTS max_storage_gb INTEGER;
+ALTER TABLE clickque_photographer_profiles ADD COLUMN IF NOT EXISTS trial_used BOOLEAN NOT NULL DEFAULT FALSE;
 
 COMMIT;

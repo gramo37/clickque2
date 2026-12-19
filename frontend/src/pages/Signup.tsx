@@ -1,0 +1,118 @@
+import { useState, type FormEvent } from 'react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Logo } from '../components/Shell'
+import { ErrorNote, Field } from '../components/ui'
+import { api, errorText } from '../lib/api'
+import { homeFor, useAuth } from '../lib/auth'
+import { wantedPlan } from '../lib/plans'
+
+/** Create an account on the free trial. Plan buttons on the website add ?plan=&billing= to ask for a paid plan next. */
+export default function Signup() {
+  const { user, loading, signup } = useAuth()
+  const [query] = useSearchParams()
+  const [form, setForm] = useState({ studio_name: '', email: '', phone: '', password: '', website: '' })
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const wanted = wantedPlan(query)
+  const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
+
+  if (loading) return null
+  if (user) return wanted && user.role === 'photographer' && !user.must_change_password ? <AskForPlan wanted={wanted} email={user.email} /> : <Navigate to={homeFor(user)} replace />
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
+    try {
+      await signup({ ...form, email: form.email.trim() })
+    } catch (err) {
+      setError(errorText(err))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="auth">
+      <form className="card stack" onSubmit={submit}>
+        <Logo />
+        <div className="stack-sm">
+          <h1>Create your free account</h1>
+          <p className="muted">
+            {wanted
+              ? `You start on the free trial. Next, you can ask for ${wanted.name} at ${wanted.price}.`
+              : 'One event with 1,000 photos or 10 GB, whichever comes first. No card needed.'}
+          </p>
+        </div>
+        <ErrorNote error={error} />
+        <Field label="Studio name" hint="Guests see this on your gallery" htmlFor="studio">
+          <input id="studio" className="input" autoComplete="organization" required maxLength={120} value={form.studio_name} onChange={set('studio_name')} />
+        </Field>
+        <Field label="Email" htmlFor="email">
+          <input id="email" className="input" type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
+        </Field>
+        <Field label="Phone (optional)" hint="Shown on your gallery so guests can reach you" htmlFor="phone">
+          <input id="phone" className="input" type="tel" autoComplete="tel" maxLength={40} value={form.phone} onChange={set('phone')} />
+        </Field>
+        <Field label="Password" hint="At least 8 characters" htmlFor="password">
+          <input id="password" className="input" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={form.password} onChange={set('password')} />
+        </Field>
+        <input className="hp" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={form.website} onChange={set('website')} />
+        <button className="btn btn-primary btn-block" disabled={busy}>
+          {busy ? 'Creating your account…' : 'Create free account'}
+        </button>
+        <p className="subtle">
+          By creating an account you agree to the <a href="https://clickque.app/terms/">terms</a> and{' '}
+          <a href="https://clickque.app/privacy/">privacy policy</a>.
+        </p>
+        <p className="muted">
+          Already have an account? <Link to={{ pathname: '/login', search: wanted ? `?${query}` : '' }}>Sign in</Link>
+        </p>
+      </form>
+    </div>
+  )
+}
+
+function AskForPlan({ wanted, email }: { wanted: NonNullable<ReturnType<typeof wantedPlan>>; email: string }) {
+  const navigate = useNavigate()
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [sent, setSent] = useState(false)
+
+  async function send() {
+    setBusy(true)
+    setError(null)
+    try {
+      await api('/api/me/plan-request', { body: { plan: wanted.plan, billing: wanted.billing } })
+      setSent(true)
+    } catch (err) {
+      setError(errorText(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="auth">
+      <div className="card stack" aria-live="polite">
+        <Logo />
+        <div className="stack-sm">
+          <h1>{sent ? 'Request sent' : `Ask for ${wanted.name}`}</h1>
+          <p className="muted">
+            {sent
+              ? `We will write to ${email} to arrange payment for ${wanted.name}, ${wanted.price}. You can keep using your account until then.`
+              : `${wanted.price}. Send us a request and we write to ${email} to arrange payment. Nothing is charged now.`}
+          </p>
+        </div>
+        <ErrorNote error={error} />
+        {!sent && (
+          <button className="btn btn-primary btn-block" disabled={busy} onClick={send}>
+            {busy ? 'Sending…' : 'Send request'}
+          </button>
+        )}
+        <button className={`btn btn-block ${sent ? 'btn-primary' : 'btn-ghost'}`} onClick={() => navigate('/dashboard', { replace: true })}>
+          {sent ? 'Go to my events' : 'Not now, go to my events'}
+        </button>
+      </div>
+    </div>
+  )
+}

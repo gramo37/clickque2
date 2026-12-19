@@ -16,7 +16,7 @@ Secondary (never the buyer): wedding guests on their phones, usually reached thr
 
 ClickQue lets a photographer upload an event once and share one QR or link. Each guest takes a selfie and gets only the photos they appear in, on a gallery carrying the photographer's own branding, with a Book button that turns guests into enquiries.
 
-Success on the marketing site (clickque.app): a photographer leaves an enquiry through the contact form.
+Success on the marketing site (clickque.app): a photographer creates a free account.
 
 ## Positioning
 
@@ -28,7 +28,7 @@ Success on the marketing site (clickque.app): a photographer leaves an enquiry t
 
 - Indian weddings: multi-day events, hundreds of guests, 1,000 to 5,000+ photos per event, QR cards on tables, links forwarded in family WhatsApp groups.
 - Photographers upload whole folders from a laptop after the event; guests open the link on phones.
-- Photographer accounts are added manually by the founder during the pilot (no self-serve signup yet); the site's job is to start that conversation.
+- Photographers create their own account at app.clickque.app/signup. The founder can also add them, and sets paid plans by hand after payment.
 
 ## Capabilities and Constraints
 
@@ -36,7 +36,7 @@ Shipped: bulk upload to a bucket per event, QR and link per bucket, selfie match
 
 Not shipped yet (say "coming soon" if shown at all): reel generated from a guest's photos with the studio's branding at the end; email notifications to photographers.
 
-Offer (confirmed by the founder, 2026-12-07): a photographer's first shoot is free. Beyond that, public pricing is undecided (do not show prices).
+Offer (confirmed by the founder, 2026-12-18): a new account gets a free trial of one event, up to 1,000 photos or 10 GB, with a 30-day gallery link. Public prices: Single event ₹499 (50 GB, online 3 months), Solo ₹599 per month or ₹4,999 per year (100 GB), Studio ₹1,199 per month or ₹9,999 per year (300 GB). They are in `clickque.app/index.html`, `backend/app/plans.py` and `frontend/src/lib/plans.ts`. Plans are set up by hand and do not renew automatically.
 
 ## Brand Commitments
 

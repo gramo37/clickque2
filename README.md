@@ -5,7 +5,7 @@ Guests find their own event photos with a selfie, instead of scrolling a Drive f
 ```
 backend/        FastAPI API + photo-processing Lambda (Python)
 frontend/       React app: admin portal, photographer dashboard, guest gallery (/e/:slug)
-clickque.app/   Static marketing site with the enquiry form
+clickque.app/   Static marketing site with the plans
 infra/          AWS CDK: hosting for clickque.app and app.clickque.app, the photo bucket and its processing queue
 ```
 
@@ -15,7 +15,7 @@ infra/          AWS CDK: hosting for clickque.app and app.clickque.app, the phot
 2. **Photographer** signs in, is made to change the temp password, sets their branding (logo, color, contact details), creates a bucket per event and drops in thousands of photos. The browser uploads straight to Cloudflare R2 using presigned URLs, so photos never pass through the API server.
 3. **Processing Lambda** picks up each uploaded photo (API confirm -> SQS -> Lambda), makes a 1600px web copy and a 480px thumbnail, and stores a 128-number face embedding for every face it finds.
 4. **Guest** opens the link or QR, takes a selfie and gets their photos. The selfie is matched in memory and never stored. Photos load a few at a time in best-match order, so the first ones appear while the rest download. A **Book** button saves a booking request to the photographer's dashboard.
-5. **clickque.app** contact form saves enquiries, which you see at `/admin/enquiries`.
+5. **Sign-up and plans**: photographers create an account at `/signup` and start on the free trial. Plan buttons on clickque.app let them ask for a paid plan, which you see at `/admin/enquiries`. After they pay, pick their plan on the Photographers page. Plan limits are in `backend/app/plans.py`.
 
 ## Face matching
 
@@ -80,9 +80,9 @@ All variables are in `backend/.env.example`.
 | --- | --- | --- |
 | clickque.app (www redirects) | `clickque.app/` | S3 + CloudFront, stack `ClickQue-Web` (us-east-1) |
 | app.clickque.app | `frontend/` | S3 + CloudFront, stack `ClickQue-App` (us-east-1) |
-| api.clickque.app | `backend/` | Your own server (Docker), set up by hand |
+| api.clickque.app | `backend/` | Docker on the shared EC2 server behind CloudFront, stack `ClickQue-Backend` (ap-south-1) |
 | Photos | | Private Cloudflare R2 bucket; processing queue + Lambda in stack `ClickQue-Photos` (ap-south-1, Mumbai) |
-| Database | | Supabase Postgres, database `clickque2` (the old app keeps `postgres`) |
+| Database | | Supabase Postgres shared with Inviteyaar and chess. ClickQue's tables start with `clickque_` |
 
 DNS is at Cloudflare. CDK reuses the account's existing `webcreatr` bootstrap, so no bootstrapping is needed.
 Hostnames and CORS origins live in `infra/config.json`.
@@ -101,31 +101,27 @@ cd infra; npm install
 npm run deploy:photos
 ```
 
-Attach the output `ApiPolicyArn` (managed policy `ClickQuePhotosAccess`) to the identity the API server runs as. On EC2,
-that's its instance role. Anywhere else, use an IAM user with the policy and set `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`.
-
 ### 2. API (api.clickque.app)
 
-`backend/.env.production` (gitignored) holds the production settings: the Supabase URL for `clickque2`, a generated
-`JWT_SECRET`, the bucket and the queue URL. Copy it to the server as `.env`, then:
+The API runs on an EC2 server in Mumbai that belongs to the Inviteyaar project and must exist first.
+This project only adds its own image repository, permissions and CloudFront address.
 
-```bash
-docker build -t clickque-api ./backend
-docker run -d --name clickque-api --restart unless-stopped --env-file .env -p 127.0.0.1:8000:8000 clickque-api
-docker exec -it clickque-api python scripts/create_admin.py you@example.com   # once, if the database has no admin yet
-```
+1. Request the certificate, and add the CNAME it prints in Cloudflare (DNS only):
+   ```powershell
+   aws acm request-certificate --region us-east-1 --validation-method DNS --domain-name api.clickque.app
+   aws acm describe-certificate --region us-east-1 --certificate-arn <CertificateArn> --query "Certificate.DomainValidationOptions[].ResourceRecord"
+   ```
+   Once it is issued, put its ARN in `infra/config.json` (`api.certificateArn`).
+2. `cd infra; npm run deploy:api`, then in Cloudflare point the CNAME `api` at the output `ApiCdnDomain`, DNS only (grey cloud).
+3. Fill in `backend/.env.production` (gitignored): every Required value in `.env.example`, with the shared
+   Supabase URL on port 6543.
+4. `npm run publish:api:env` builds the image (Docker must be running), uploads the settings and starts the API.
+5. Once, if the database has no admin yet, from `backend/` with `.env` pointing at the same database:
+   `python scripts/create_admin.py you@example.com`. Run it again with an existing admin's email to set a new
+   password. After the first admin, add more from the app: Admin > Admins > Add admin.
 
-Run `create_admin.py` again with an existing admin's email to set a new password. After the first admin,
-add more from the app: Admin > Admins > Add admin (they get a temporary password).
-
-Building on your laptop instead of the server? Match the server's CPU and copy the image over:
-`docker build --platform linux/arm64 -t clickque-api ./backend` (Graviton, e.g. t4g; use `linux/amd64` for t3),
-then `docker save clickque-api | gzip > clickque-api.tar.gz` and `docker load < clickque-api.tar.gz` on the server.
-The image runs as a non-root user and reports health to Docker (`docker ps` shows `healthy`).
-
-Put nginx + certbot in front of port 8000 for `api.clickque.app`, raise nginx's `client_max_body_size` to `15m`
-for selfies, then point the Cloudflare `api` record at the new server. The old API stops receiving traffic at that point.
-`GET https://api.clickque.app/api/health` returns `{"ok":true}`.
+The settings and `backend/docker-compose.yml` are kept in Parameter Store (`/apps/clickque/`), so a replaced
+server starts the API by itself. `GET https://api.clickque.app/api/health` returns `{"ok":true}`.
 
 The database connection goes through Supabase's transaction pooler (port 6543), which is why `app/db.py` turns off
 prepared statements. The API doesn't create tables: run `backend/Script.sql` on the database first
@@ -156,7 +152,7 @@ A hostname can be on only one CloudFront distribution, and `clickque.app` + `www
 3. In Cloudflare, point `clickque.app` and `www` at the new `DistributionDomainName` (keep their proxy setting as it is today).
 4. `npm run publish:web`
 
-`clickque.app/config.js` switches to the production API and app URLs on its own when served from clickque.app.
+The site has no settings: its buttons link to app.clickque.app.
 
 ### 5. Retire the old app
 
@@ -172,7 +168,7 @@ npm run publish:app         # frontend
 npm run publish:web         # marketing site
 ```
 
-Backend: rebuild the API image, then replace the `clickque-api` container on the server.
+Backend: `npm run publish:api` (`publish:api:env` when `backend/.env.production` changed).
 Photo processing (Lambda): `npm run deploy:photos` rebuilds and ships it.
 
 ### Photo processing in production (SQS + Lambda)
@@ -202,7 +198,7 @@ One-time setup:
    aws ssm put-parameter --region ap-south-1 --name /clickque/r2-secret-access-key --type SecureString --value "<R2 secret>"
    ```
 3. `cd infra; npm run deploy:photos`, and note the output `QueueUrl`.
-4. In the server's `.env` set `SQS_QUEUE_URL=<QueueUrl>` and the `R2_*` values, and redeploy the API image.
+4. In `backend/.env.production` set `SQS_QUEUE_URL=<QueueUrl>` and the `R2_*` values, then `npm run publish:api:env`.
 5. Queue photos that never got processed: in the app, Admin > Processing > Queue all photos
    (or `docker exec clickque-api python scripts/enqueue_photos.py`). The Processing page also lists every
    event bucket with photos that are not ready yet.

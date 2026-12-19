@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { App } from 'aws-cdk-lib';
 import config from '../config.json';
+import { ApiStack } from '../lib/api-stack';
 import { PhotosStack } from '../lib/photos-stack';
 import { StaticSiteStack } from '../lib/static-site-stack';
 
@@ -21,6 +22,15 @@ new StaticSiteStack(app, 'ClickQue-App', {
   host: config.app.host,
   spa: true,
   description: 'ClickQue app (app.clickque.app): S3 + CloudFront',
+});
+
+// Not "ClickQue-Api": the retired "Clickque-Api" stack differs from that only in case.
+new ApiStack(app, 'ClickQue-Backend', {
+  env: { account, region: config.api.region },
+  host: config.api.host,
+  port: config.api.port,
+  certificateArn: config.api.certificateArn,
+  description: 'ClickQue API (api.clickque.app): image repository, server permissions, CloudFront',
 });
 
 new PhotosStack(app, 'ClickQue-Photos', {

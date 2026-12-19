@@ -205,7 +205,10 @@ export default function GuestPage() {
                 <ImageUp size={20} /> Upload a photo
               </button>
             </div>
-            <p className="subtle">Your selfie is only used to find your photos. It is not saved.</p>
+            <p className="subtle">
+              Your selfie is only used to find your photos, by matching faces. It is not saved.{' '}
+              <a href="https://clickque.app/privacy/" target="_blank" rel="noreferrer">Privacy policy</a>
+            </p>
           </section>
         )}
 
@@ -280,6 +283,8 @@ export default function GuestPage() {
         <a href="https://clickque.app" target="_blank" rel="noreferrer">
           <Mark size={16} /> Powered by ClickQue
         </a>
+        <a href="https://clickque.app/privacy/" target="_blank" rel="noreferrer">Privacy</a>
+        <a href="https://clickque.app/terms/" target="_blank" rel="noreferrer">Terms</a>
       </footer>
 
       {b && (

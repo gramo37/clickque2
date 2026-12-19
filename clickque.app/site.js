@@ -1,102 +1,79 @@
-document.documentElement.classList.add('js')
-
+// The event demo: the whole wedding, or only the photos one guest is in.
 ;(function () {
-  const cfg = window.CLICKQUE || {}
+  const stage = document.getElementById('stage')
+  const wall = document.getElementById('wall')
+  const count = document.getElementById('event-count')
+  const buttons = stage.querySelectorAll('[data-show]')
 
-  const form = document.getElementById('contact-form')
-  const status = document.getElementById('form-status')
-  const button = form.querySelector('button[type=submit]')
-  const label = button.textContent
-
-  function show(kind, text) {
-    status.className = 'form-status ' + kind
-    status.textContent = text
-  }
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault()
-    const data = Object.fromEntries(new FormData(form))
-    for (const k in data) data[k] = String(data[k]).trim() || null
-    if (!data.name) return show('error', 'Add your name.'), form.name.focus()
-    if (!data.email || !/^\S+@\S+\.\S+$/.test(data.email)) return show('error', 'Add a valid email address.'), form.email.focus()
-
-    button.disabled = true
-    button.textContent = 'Sending…'
-    show('', '')
-    try {
-      const res = await fetch((cfg.apiUrl || '') + '/api/public/enquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      })
-      if (!res.ok) throw new Error()
-      form.reset()
-      show('success', 'Thanks, we got your enquiry. We will be in touch soon.')
-    } catch {
-      show('error', 'Your enquiry did not send. Check your connection and try again.')
-    } finally {
-      button.disabled = false
-      button.textContent = label
-    }
-  })
-})()
-
-// The packet: as the prints deal out of the pocket, the order slip counts up to 48.
-;(function () {
-  const el = document.querySelector('[data-count]')
-  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const target = Number(el.dataset.count)
-  const start = performance.now() + 150
-  const duration = 800
-  el.textContent = '0'
-  function tick(now) {
-    const t = Math.min(Math.max((now - start) / duration, 0), 1)
-    el.textContent = String(Math.round(target * (1 - Math.pow(1 - t, 3))))
-    if (t < 1) requestAnimationFrame(tick)
-  }
-  requestAnimationFrame(tick)
-})()
-
-// The contact sheet: a whole event in small frames, with one guest's frame circled in grease pencil.
-;(function () {
-  const grid = document.getElementById('sheet-grid')
-  if (!grid) return
-  const sheet = grid.parentElement
-  const pen = sheet.querySelector('.grease')
-  // Other guests fill the sheet; the one circled frame is Priya's.
-  const photos = ['g1', 'g2', 'g3', 'g4', 'g5', 'g3', 'g1', 'g5', 'g2', 'g4', 'p6']
-  const count = 80
-  const hitIndex = 23
-  for (let n = 0; n < count; n++) {
-    const s = document.createElement('span')
+  const others = ['g1', 'g2', 'g3', 'g4', 'g5']
+  const hits = { 3: 'p1', 8: 'p3', 14: 'p6', 21: 'p2', 25: 'p4', 36: 'p7', 42: 'p5', 49: 'p3' }
+  for (let n = 0; n < (innerWidth < 900 ? 30 : 50); n++) {
+    const tile = document.createElement('span')
     // Shift the cycle every row so neighbours rarely repeat.
-    const name = n === hitIndex ? 'p1' : photos[(n * 3 + Math.floor(n / 10)) % photos.length]
-    s.style.backgroundImage = `url(img/${name}-s.jpg)`
-    if (n === hitIndex) s.className = 'hit'
-    grid.appendChild(s)
+    const name = hits[n] || others[(n * 2 + Math.floor(n / 10)) % others.length]
+    tile.style.backgroundImage = `url(/img/${name}-s.jpg)`
+    if (hits[n]) tile.className = 'hit'
+    wall.appendChild(tile)
   }
 
-  function placePen() {
-    const hit = grid.children[hitIndex]
-    if (!hit) return
-    const pad = hit.offsetWidth * 0.5
-    pen.style.left = hit.offsetLeft - pad + 'px'
-    pen.style.top = hit.offsetTop - pad * 0.8 + 'px'
-    pen.style.width = hit.offsetWidth + pad * 2 + 'px'
-    pen.style.height = hit.offsetHeight + pad * 1.6 + 'px'
+  function show(view) {
+    stage.dataset.view = view
+    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.show === view)))
+    count.textContent = view === 'mine' ? '48 of 3,214 photos match Priya' : '3,214 photos'
   }
-  placePen()
-  addEventListener('resize', placePen)
 
-  if (!('IntersectionObserver' in window)) return sheet.classList.add('in')
-  const io = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        sheet.classList.add('in')
-        io.disconnect()
-      }
-    },
-    { threshold: 0.4 },
+  let auto
+  buttons.forEach((b) =>
+    b.addEventListener('click', () => {
+      clearTimeout(auto)
+      show(b.dataset.show)
+    }),
   )
-  io.observe(sheet)
+
+  // Play the search once on load. Without motion the result simply stays on screen.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  show('all')
+  auto = setTimeout(() => show('mine'), 1800)
+})()
+
+// The shared folder: file names nobody can search.
+;(function () {
+  const folder = document.getElementById('folder')
+  for (let n = 0; n < 20; n++) {
+    const file = document.createElement('span')
+    const thumb = document.createElement('i')
+    thumb.style.backgroundImage = `url(/img/g${(n * 3) % 5 + 1}-s.jpg)`
+    file.append(thumb, `DSC_${4512 + n}.jpg`)
+    folder.appendChild(file)
+  }
+})()
+
+// The branding demo: the sample gallery takes the chosen studio colour.
+;(function () {
+  const demo = document.getElementById('studio-demo')
+  const buttons = demo.querySelectorAll('.swatches button')
+  buttons.forEach((b) =>
+    b.addEventListener('click', () => {
+      demo.style.setProperty('--studio', b.style.getPropertyValue('--swatch'))
+      buttons.forEach((o) => o.setAttribute('aria-pressed', String(o === b)))
+    }),
+  )
+})()
+
+// Monthly or yearly prices for Solo and Studio. The plan links carry the choice to sign-up.
+;(function () {
+  const plans = document.getElementById('plans')
+  const buttons = document.querySelectorAll('#billing button')
+  buttons.forEach((b) =>
+    b.addEventListener('click', () => {
+      const billing = b.dataset.billing
+      buttons.forEach((o) => o.setAttribute('aria-pressed', String(o === b)))
+      plans.querySelectorAll('[data-price]').forEach((p) => (p.hidden = p.dataset.price !== billing))
+      plans.querySelectorAll('[data-plan]').forEach((a) => {
+        const url = new URL(a.href)
+        url.searchParams.set('billing', billing)
+        a.href = url
+      })
+    }),
+  )
 })()

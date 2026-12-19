@@ -8,6 +8,13 @@
   "app": {
     "host": "app.clickque.app"
   },
+  "api": {
+    "_certificateArn": "ACM certificate for host, requested in us-east-1 (README > API). Empty = cloudfront.net address only.",
+    "region": "ap-south-1",
+    "host": "api.clickque.app",
+    "port": 4001,
+    "certificateArn": "arn:aws:acm:us-east-1:526955697352:certificate/dc6aea8f-7fe1-418a-8f2f-1471427d4d92"
+  },
   "photos": {
     "region": "ap-south-1",
     "processing": {

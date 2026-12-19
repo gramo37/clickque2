@@ -1,0 +1,17 @@
+# Runs the ClickQue API on the EC2 server. Shipped by `cd infra; npm run publish:api`, with
+# backend/.env.production as its .env. Not used locally.
+services:
+  api:
+    image: 526955697352.dkr.ecr.ap-south-1.amazonaws.com/clickque-api:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "4001"
+    # Host networking: boto3 gets the server's role (for SQS), and only CloudFront can reach the port.
+    network_mode: host
+    mem_limit: 320m
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

@@ -58,10 +58,11 @@ def bucket_prefixes(bucket_id: int) -> list[str]:
     return [f"{UPLOAD_PREFIX}{bucket_id}/", f"buckets/{bucket_id}/"]
 
 
-def presign_put(key: str, content_type: str) -> str:
+def presign_put(key: str, content_type: str, size: int) -> str:
+    # The size is part of the signature: storage refuses a file larger or smaller than the one declared.
     return client().generate_presigned_url(
         "put_object",
-        Params={"Bucket": bucket_name(), "Key": key, "ContentType": content_type},
+        Params={"Bucket": bucket_name(), "Key": key, "ContentType": content_type, "ContentLength": size},
         ExpiresIn=PUT_EXPIRY_SECONDS,
     )
 

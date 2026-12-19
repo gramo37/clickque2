@@ -3,7 +3,8 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Empty, ErrorNote, Field, Modal, Skeleton } from '../../components/ui'
 import { api, errorText } from '../../lib/api'
-import { formatDate, plural } from '../../lib/format'
+import { formatBytes, formatDate, plural } from '../../lib/format'
+import { PLAN_NAMES, PLANS_URL, UNLIMITED_BUCKETS } from '../../lib/plans'
 import type { Bucket, Profile } from '../../lib/types'
 
 export default function Buckets() {
@@ -17,7 +18,7 @@ export default function Buckets() {
     api<Profile>('/api/me/profile').then(setProfile).catch(() => {})
   }, [])
 
-  const atLimit = profile && buckets ? buckets.length >= profile.max_buckets : false
+  const atLimit = profile && buckets ? buckets.length >= profile.max_buckets || (profile.plan === 'free' && profile.trial_used) : false
 
   return (
     <>
@@ -26,7 +27,7 @@ export default function Buckets() {
           <h1>Buckets</h1>
           <p className="muted">
             One bucket per event. Upload the photos, then share the link or QR with guests.
-            {profile && buckets && (
+            {profile && buckets && profile.max_buckets < UNLIMITED_BUCKETS && profile.plan !== 'free' && (
               <span className="subtle"> {buckets.length} of {profile.max_buckets} used.</span>
             )}
           </p>
@@ -36,7 +37,8 @@ export default function Buckets() {
         </button>
       </div>
       <ErrorNote error={error} />
-      {atLimit && (
+      {profile && profile.max_storage_gb !== null && <PlanCard profile={profile} photos={buckets?.reduce((n, b) => n + b.photo_count, 0) ?? 0} full={atLimit} />}
+      {atLimit && profile?.plan !== 'free' && (
         <div className="alert alert-warning" style={{ marginBottom: 16 }}>
           You have used all {profile?.max_buckets} buckets on your plan. Delete an old one or contact ClickQue to raise the limit.
         </div>
@@ -91,6 +93,36 @@ export default function Buckets() {
       )}
       {creating && <CreateBucket onClose={() => setCreating(false)} />}
     </>
+  )
+}
+
+function PlanCard({ profile, photos, full }: { profile: Profile; photos: number; full: boolean }) {
+  const free = profile.plan === 'free'
+  const limit = (profile.max_storage_gb ?? 0) * 1024 ** 3
+  const share = Math.max(profile.storage_used_bytes / limit, free ? photos / profile.max_photos_per_bucket : 0)
+  return (
+    <div className="card plan-card">
+      <div className="stack-sm">
+        <h2>{PLAN_NAMES[profile.plan]}</h2>
+        {free && (
+          <p className="muted">
+            {profile.trial_used
+              ? 'You have used your free event. Choose a plan to deliver the next one.'
+              : 'Deliver one event free. Choose a plan when you want to add another.'}
+          </p>
+        )}
+        <div className="progress" aria-hidden>
+          <div style={{ width: `${Math.min(share, 1) * 100}%` }} />
+        </div>
+        <p className="subtle tabular">
+          {free && `${photos.toLocaleString()} of ${profile.max_photos_per_bucket.toLocaleString()} photos · `}
+          {profile.storage_used_bytes ? formatBytes(profile.storage_used_bytes) : '0 GB'} of {profile.max_storage_gb} GB used
+        </p>
+      </div>
+      <a className={full ? 'btn btn-primary' : 'btn'} href={PLANS_URL}>
+        See plans
+      </a>
+    </div>
   )
 }
 

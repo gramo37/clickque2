@@ -1,4 +1,4 @@
-import { api } from './api'
+import { api, ApiError } from './api'
 
 /**
  * Uploads thousands of photos straight to Cloudflare R2 with presigned URLs.
@@ -217,7 +217,8 @@ export function startUpload(
         })
       ).id
     } catch (e) {
-      if ((e as Error).name === 'AbortError') throw e
+      // 403: the plan has no room for this upload, so stop before sending anything.
+      if ((e as Error).name === 'AbortError' || (e instanceof ApiError && e.status === 403)) throw e
     }
     let failure: unknown = null
     try {

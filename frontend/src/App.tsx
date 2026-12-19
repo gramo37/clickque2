@@ -16,6 +16,7 @@ import BucketDetail from './pages/dashboard/BucketDetail'
 import Buckets from './pages/dashboard/Buckets'
 import GuestPage from './pages/guest/GuestPage'
 import Login from './pages/Login'
+import Signup from './pages/Signup'
 
 function Gate({ role, children }: { role?: Role; children: ReactNode }) {
   const { user, loading } = useAuth()
@@ -40,6 +41,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/login" element={<Login />} />
+            <Route path="/signup" element={<Signup />} />
             <Route path="/change-password" element={<Gate><ChangePassword /></Gate>} />
             <Route path="/e/:slug" element={<GuestPage />} />
             <Route element={<Gate role="admin"><Shell variant="admin" /></Gate>}>

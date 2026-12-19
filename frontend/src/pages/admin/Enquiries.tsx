@@ -32,7 +32,7 @@ export default function Enquiries() {
       <div className="page-head">
         <div>
           <h1>Enquiries</h1>
-          <p className="muted">Messages from the contact form on clickque.app.</p>
+          <p className="muted">Photographers asking for a paid plan. After they pay, set their plan on the Photographers page.</p>
         </div>
         {handledCount > 0 && (
           <button className="btn" onClick={() => setShowHandled(!showHandled)}>
@@ -50,7 +50,7 @@ export default function Enquiries() {
           </div>
         ) : visible.length === 0 ? (
           <Empty icon={<Inbox size={22} />} title={list?.length ? 'All caught up' : 'No enquiries yet'}>
-            New messages from the website appear here.
+            Plan requests from photographers appear here.
           </Empty>
         ) : (
           visible.map((e) => <EnquiryRow key={e.id} e={e} onToggle={() => toggle(e)} />)

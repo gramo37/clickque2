@@ -1,3 +1,5 @@
+import type { PlanKey } from './plans'
+
 export type Role = 'admin' | 'photographer'
 
 export interface User {
@@ -20,6 +22,10 @@ export interface Profile {
   max_buckets: number
   max_photos_per_bucket: number
   link_expiry_days: number
+  plan: PlanKey
+  max_storage_gb: number | null
+  trial_used: boolean
+  storage_used_bytes: number
 }
 
 export interface Photographer {
@@ -34,8 +40,11 @@ export interface Photographer {
   max_buckets: number
   max_photos_per_bucket: number
   link_expiry_days: number
+  plan: PlanKey
+  max_storage_gb: number | null
   bucket_count: number
   photo_count: number
+  storage_used_bytes: number
 }
 
 export interface Enquiry {

@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+PlanKey = Literal["free", "event", "solo", "studio", "custom"]
 HEX_COLOR = r"^#[0-9a-fA-F]{6}$"
 
 
@@ -18,9 +19,23 @@ class LoginIn(BaseModel):
     password: str
 
 
+class SignupIn(BaseModel):
+    studio_name: str = Field(min_length=1, max_length=120)
+    email: EmailStr
+    phone: str | None = Field(default=None, max_length=40)
+    password: str = Field(min_length=8, max_length=72)
+    # Honeypot: real people never fill this hidden field.
+    website: str | None = None
+
+    @field_validator("studio_name", "phone", mode="before")
+    @classmethod
+    def strip(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+
 class ChangePasswordIn(BaseModel):
     current_password: str
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: str = Field(min_length=8, max_length=72)
 
 
 class UserOut(ORM):
@@ -51,6 +66,15 @@ class ProfileOut(ORM):
     max_buckets: int
     max_photos_per_bucket: int
     link_expiry_days: int
+    plan: str
+    max_storage_gb: int | None
+    trial_used: bool
+    storage_used_bytes: int
+
+
+class PlanRequestIn(BaseModel):
+    plan: Literal["event", "solo", "studio"]
+    billing: Literal["once", "monthly", "yearly"]
 
 
 class ProfileUpdate(BaseModel):
@@ -80,6 +104,8 @@ class PhotographerCreate(BaseModel):
     max_buckets: int | None = Field(default=None, ge=0, le=10_000)
     max_photos_per_bucket: int | None = Field(default=None, ge=1, le=100_000)
     link_expiry_days: int | None = Field(default=None, ge=1, le=3650)
+    plan: PlanKey | None = None
+    max_storage_gb: int | None = Field(default=None, ge=1, le=100_000)  # None: no limit
 
 
 class PhotographerUpdate(BaseModel):
@@ -89,6 +115,8 @@ class PhotographerUpdate(BaseModel):
     max_buckets: int | None = Field(default=None, ge=0, le=10_000)
     max_photos_per_bucket: int | None = Field(default=None, ge=1, le=100_000)
     link_expiry_days: int | None = Field(default=None, ge=1, le=3650)
+    plan: PlanKey | None = None
+    max_storage_gb: int | None = Field(default=None, ge=1, le=100_000)  # None: no limit
     is_active: bool | None = None
 
 
@@ -104,23 +132,16 @@ class PhotographerOut(BaseModel):
     max_buckets: int
     max_photos_per_bucket: int
     link_expiry_days: int
+    plan: str
+    max_storage_gb: int | None
     bucket_count: int
     photo_count: int
+    storage_used_bytes: int
 
 
 class PhotographerCreated(BaseModel):
     photographer: PhotographerOut
     temp_password: str
-
-
-class EnquiryIn(BaseModel):
-    name: str = Field(min_length=1, max_length=120)
-    email: EmailStr
-    phone: str | None = Field(default=None, max_length=40)
-    studio: str | None = Field(default=None, max_length=160)
-    message: str | None = Field(default=None, max_length=4000)
-    # Honeypot: real people never fill this hidden field.
-    website: str | None = None
 
 
 class EnquiryOut(ORM):

@@ -42,7 +42,7 @@ class PhotoStatus(str, enum.Enum):
 
 
 class User(Base):
-    __tablename__ = "users"
+    __tablename__ = "clickque_users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
@@ -60,10 +60,10 @@ class User(Base):
 class PhotographerProfile(Base):
     """Branding plus the admin-controlled configuration for one photographer."""
 
-    __tablename__ = "photographer_profiles"
+    __tablename__ = "clickque_photographer_profiles"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("clickque_users.id", ondelete="CASCADE"), unique=True)
 
     # Branding (editable by the photographer)
     studio_name: Mapped[str] = mapped_column(String(120))
@@ -80,6 +80,10 @@ class PhotographerProfile(Base):
     max_buckets: Mapped[int] = mapped_column(Integer, default=5)
     max_photos_per_bucket: Mapped[int] = mapped_column(Integer, default=5000)
     link_expiry_days: Mapped[int] = mapped_column(Integer, default=30)
+    plan: Mapped[str] = mapped_column(String(20), default="custom")  # a key of plans.PLANS, or custom
+    max_storage_gb: Mapped[int | None] = mapped_column(Integer)  # None: no storage limit
+    # The free trial covers one event: set when a trial account deletes an event that had photos.
+    trial_used: Mapped[bool] = mapped_column(Boolean, default=False)
 
     user: Mapped[User] = relationship(back_populates="profile")
 
@@ -87,10 +91,10 @@ class PhotographerProfile(Base):
 class Bucket(Base):
     """One event's photo collection, shared with guests via a link and QR."""
 
-    __tablename__ = "buckets"
+    __tablename__ = "clickque_buckets"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    photographer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    photographer_id: Mapped[int] = mapped_column(ForeignKey("clickque_users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(160))
     event_date: Mapped[str | None] = mapped_column(String(20))
     slug: Mapped[str] = mapped_column(String(32), unique=True, index=True, default=new_slug)
@@ -106,11 +110,11 @@ class UploadSession(Base):
     -> processing_finished_at (last of its photos ready or failed, refreshed by every processed photo).
     """
 
-    __tablename__ = "upload_sessions"
+    __tablename__ = "clickque_upload_sessions"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    photographer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    bucket_id: Mapped[int | None] = mapped_column(ForeignKey("buckets.id", ondelete="SET NULL"), index=True)
+    photographer_id: Mapped[int] = mapped_column(ForeignKey("clickque_users.id", ondelete="CASCADE"), index=True)
+    bucket_id: Mapped[int | None] = mapped_column(ForeignKey("clickque_buckets.id", ondelete="SET NULL"), index=True)
     bucket_name: Mapped[str] = mapped_column(String(160))  # kept when the bucket is deleted
 
     # What the photographer tried to upload
@@ -134,12 +138,12 @@ class UploadSession(Base):
 
 
 class Photo(Base):
-    __tablename__ = "photos"
+    __tablename__ = "clickque_photos"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    bucket_id: Mapped[int] = mapped_column(ForeignKey("buckets.id", ondelete="CASCADE"), index=True)
+    bucket_id: Mapped[int] = mapped_column(ForeignKey("clickque_buckets.id", ondelete="CASCADE"), index=True)
     upload_session_id: Mapped[int | None] = mapped_column(
-        ForeignKey("upload_sessions.id", ondelete="SET NULL"), index=True
+        ForeignKey("clickque_upload_sessions.id", ondelete="SET NULL"), index=True
     )
     filename: Mapped[str] = mapped_column(String(255))
     content_type: Mapped[str] = mapped_column(String(80), default="image/jpeg")
@@ -162,11 +166,11 @@ class Photo(Base):
 
 
 class Face(Base):
-    __tablename__ = "faces"
+    __tablename__ = "clickque_faces"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    photo_id: Mapped[int] = mapped_column(ForeignKey("photos.id", ondelete="CASCADE"), index=True)
-    bucket_id: Mapped[int] = mapped_column(ForeignKey("buckets.id", ondelete="CASCADE"), index=True)
+    photo_id: Mapped[int] = mapped_column(ForeignKey("clickque_photos.id", ondelete="CASCADE"), index=True)
+    bucket_id: Mapped[int] = mapped_column(ForeignKey("clickque_buckets.id", ondelete="CASCADE"), index=True)
     embedding: Mapped[bytes] = mapped_column(LargeBinary)  # float32, L2-normalised
     score: Mapped[float] = mapped_column(Float, default=0.0)
 
@@ -176,11 +180,11 @@ class Face(Base):
 class Booking(Base):
     """A guest's 'Book appointment' request to a photographer."""
 
-    __tablename__ = "bookings"
+    __tablename__ = "clickque_bookings"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    photographer_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    bucket_id: Mapped[int | None] = mapped_column(ForeignKey("buckets.id", ondelete="SET NULL"))
+    photographer_id: Mapped[int] = mapped_column(ForeignKey("clickque_users.id", ondelete="CASCADE"), index=True)
+    bucket_id: Mapped[int | None] = mapped_column(ForeignKey("clickque_buckets.id", ondelete="SET NULL"))
     name: Mapped[str] = mapped_column(String(120))
     email: Mapped[str | None] = mapped_column(String(255))
     phone: Mapped[str | None] = mapped_column(String(40))
@@ -192,9 +196,9 @@ class Booking(Base):
 
 
 class Enquiry(Base):
-    """Contact-form submissions from the clickque.app marketing site."""
+    """Messages for the admin: photographers asking for a paid plan."""
 
-    __tablename__ = "enquiries"
+    __tablename__ = "clickque_enquiries"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(120))

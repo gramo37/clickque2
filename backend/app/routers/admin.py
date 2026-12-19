@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, joinedload
 from ..config import get_settings
 from ..db import get_db
 from ..deps import require_admin
-from .. import requeue, upload_sessions
+from .. import requeue, services, upload_sessions
 from ..models import Bucket, Enquiry, Photo, PhotographerProfile, PhotoStatus, Role, UploadSession, User
 from ..schemas import (
     AdminCreate,
@@ -27,7 +27,8 @@ from ..security import generate_temp_password, hash_password
 
 router = APIRouter(prefix="/api/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 
-CONFIG_FIELDS = ("max_buckets", "max_photos_per_bucket", "link_expiry_days")
+# Fields an update may not blank. max_storage_gb may be: no limit.
+CONFIG_FIELDS = ("max_buckets", "max_photos_per_bucket", "link_expiry_days", "plan")
 
 
 def _photographer_out(db: Session, user: User) -> PhotographerOut:
@@ -53,8 +54,11 @@ def _photographer_out(db: Session, user: User) -> PhotographerOut:
         max_buckets=p.max_buckets,
         max_photos_per_bucket=p.max_photos_per_bucket,
         link_expiry_days=p.link_expiry_days,
+        plan=p.plan,
+        max_storage_gb=p.max_storage_gb,
         bucket_count=bucket_count,
         photo_count=photo_count,
+        storage_used_bytes=services.usage(db, user.id)[0],
     )
 
 
@@ -102,6 +106,8 @@ def create_photographer(body: PhotographerCreate, db: Session = Depends(get_db))
         max_buckets=body.max_buckets if body.max_buckets is not None else s.default_max_buckets,
         max_photos_per_bucket=body.max_photos_per_bucket or s.default_max_photos_per_bucket,
         link_expiry_days=body.link_expiry_days or s.default_link_expiry_days,
+        plan=body.plan or "custom",
+        max_storage_gb=body.max_storage_gb,
     )
     db.add(user)
     db.commit()

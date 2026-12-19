@@ -193,7 +193,10 @@
 }
 
 .guest-footer {
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 20px;
   padding: 24px 16px calc(96px + env(safe-area-inset-bottom));
   font-size: 13px;
 }

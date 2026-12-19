@@ -1,78 +1,57 @@
-/* The only file that holds raw colour values. Components use these tokens.
-   World: a neighbourhood photo-lab print envelope. Light = daylight counter, dark = night lab. */
-@font-face {
-  font-family: 'Archivo';
-  src: url('fonts/archivo.woff2') format('woff2');
-  font-weight: 100 900;
-  font-stretch: 62% 125%;
-  font-display: swap;
-}
-
+/* The only file that holds raw color values. Everything else uses these tokens.
+   Warm paper ground, near-black ink, one amber accent taken from the ClickQue mark.
+   frontend/src/styles/tokens.css uses the same values for app.clickque.app. */
 :root {
   color-scheme: light dark;
 
-  --font-display: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-hand: 'Segoe Print', 'Bradley Hand', 'Comic Neue', cursive;
+  --bg: #ffffff;
+  --tint: #fdf6e7; /* hero, alternate sections, footer */
+  --tint-2: #f8ecd3;
+  --surface: #ffffff;
+  --surface-2: #f6f3ec;
+  --surface-3: #ebe6db;
+  --switch-on: #ffffff;
 
-  /* Envelope paper and its inks */
-  --packet: #f6c900;
-  --packet-deep: #e8b800;
-  --packet-edge: #d6a700;
-  --packet-ink: #1a1505;
-  --packet-ink-2: #4a3d0a;
-  --lab-red: #c81e14;
-  --red-ink: #c81e14;
-  --red-on-kraft: #8f1209;
-  --lab-red-hover: #a8170f;
-  --on-red: #ffffff;
-  --stamp: #1a1505;
+  --text: #1a1712;
+  --text-2: #565046;
+  --text-3: #6f685c;
+  --line: #e8e2d5;
+  --field-line: #8f8778;
 
-  /* Kraft back pages */
-  --kraft: #c49a64;
-  --kraft-2: #b98e58;
-  --kraft-ink: #241809;
-  --kraft-ink-2: #3f2c14;
-  --kraft-rule: #9a7443;
+  --accent: #f4b13e;
+  --accent-hover: #e9a226;
+  --on-accent: #1f1503;
+  --accent-ink: #855300; /* accent as text */
+  --accent-soft: #fdeccb;
+  --focus: #855300;
 
-  /* Prints and slips */
-  --print-border: #ffffff;
-  --print-bg: #e9e2d2;
-  --slip: #fbf8f0;
-  --slip-ink: #1b1a17;
-  --slip-ink-2: #5d5a52;
-  --slip-rule: #d6d0c2;
-  --slip-shade: rgb(40 28 0 / 0.18);
-  --slip-shade-far: rgb(40 28 0 / 0.22);
-  --sheet: #f4f1ea;
-  --packet-rule: #c9a200;
-  --hand-ink: #1d2f7a;
-  --field: #ffffff;
-  --field-line: #bdb6a6;
-
-  --bg: #f3ead6;
-  --text: #1b1a17;
-  --text-2: #5d5a52;
-  --focus: #1d2f7a;
+  /* The one dark band, dark in both themes */
+  --night: #1b1813;
+  --night-2: #2a261f;
+  --night-text: #f7f2e7;
+  --night-text-2: #c5bcab;
 
   --success: #1f6b37;
+  --success-soft: #e4f2e6;
   --danger: #b42318;
+  --danger-soft: #fdecea;
 
-  --shadow-print: 0 2px 4px rgb(40 28 0 / 0.18), 0 10px 24px rgb(40 28 0 / 0.22);
-  --shadow-slip: 0 2px 6px rgb(40 28 0 / 0.14), 0 18px 40px rgb(40 28 0 / 0.2);
-  --shadow-sm: 0 1px 2px rgb(40 28 0 / 0.12), 0 2px 6px rgb(40 28 0 / 0.1);
-  /* the envelope's pocket lip, casting up onto the prints */
-  --shadow-lip: 0 -6px 14px rgb(90 60 0 / 0.28), 0 -1px 0 rgb(255 255 255 / 0.35);
-  --selection: #f6c900;
-  --on-selection: #1a1505;
+  --shadow-sm: 0 1px 2px rgb(60 42 8 / 0.06), 0 2px 8px rgb(60 42 8 / 0.06);
+  --shadow-md: 0 2px 4px rgb(60 42 8 / 0.05), 0 12px 32px rgb(60 42 8 / 0.1);
+  --shadow-lg: 0 4px 10px rgb(60 42 8 / 0.08), 0 28px 64px rgb(60 42 8 / 0.18);
 
-  /* Phone demo */
-  --phone-body: #17150f;
-  --phone-screen: #ffffff;
-  --phone-text: #1b1a17;
-  --phone-text-2: #6b675d;
-  --phone-rule: #e4e0d6;
-  --studio-brand: #7a2333;
+  --phone: #1b1813;
+  --photo-bg: #eae3d5;
+
+  /* QR codes stay dark on white so every camera reads them */
+  --qr-bg: #ffffff;
+  --qr-ink: #15120c;
+
+  /* Sample studio colors in the branding demo, each with readable ink */
+  --studio-1: #0d7a6f;
+  --studio-2: #9c2f4c;
+  --studio-3: #2f4f9c;
+  --studio-4: #1f1c18;
   --on-studio: #ffffff;
 
   /* ClickQue mark: tile and check swap in dark mode */
@@ -83,55 +62,42 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --packet: #30280b;
-    --packet-deep: #110e06;
-    --packet-edge: #4a3d10;
-    --packet-ink: #f6d33a;
-    --packet-ink-2: #d9c07a;
-    --lab-red: #c8231c;
-    --lab-red-hover: #b01d16;
-    --red-ink: #ff5b4a;
-    --red-on-kraft: #ff5b4a;
-    --on-red: #ffffff;
-    --stamp: #f6d33a;
+    --bg: #13110d;
+    --tint: #1b1812;
+    --tint-2: #262117;
+    --surface: #221e17;
+    --surface-2: #2c271f;
+    --surface-3: #3a342a;
+  --switch-on: #4a4337;
 
-    --kraft: #1c1710;
-    --kraft-2: #221c13;
-    --kraft-ink: #eadcc0;
-    --kraft-ink-2: #b9a582;
-    --kraft-rule: #4a3d29;
+    --text: #f6f1e6;
+    --text-2: #c6beae;
+    --text-3: #a39a89;
+    --line: #373126;
+    --field-line: #857c6b;
 
-    --print-border: #efe9dc;
-    --print-bg: #2a261f;
-    --slip: #26221b;
-    --slip-ink: #f1ebdd;
-    --slip-ink-2: #b5ad9c;
-    --slip-rule: #433c30;
-    --slip-shade: rgb(0 0 0 / 0.5);
-    --slip-shade-far: rgb(0 0 0 / 0.55);
-    --sheet: #1f1c17;
-    --packet-rule: #5a4a14;
-    --hand-ink: #a9bdff;
-    --field: #1b1813;
-    --field-line: #5a5243;
+    --accent: #f4b13e;
+    --accent-hover: #f8c264;
+    --accent-ink: #f6bd5c;
+    --accent-soft: #3b2c10;
+    --focus: #f6bd5c;
 
-    --bg: #14110c;
-    --text: #f1ebdd;
-    --text-2: #b5ad9c;
-    --focus: #f6d33a;
+    --night: #221e17;
+    --night-2: #2f2a21;
 
-    --success: #6cc68a;
-    --danger: #f07167;
+    --success: #7fd39a;
+    --success-soft: #16291c;
+    --danger: #f5897e;
+    --danger-soft: #381916;
 
-    --shadow-print: 0 2px 4px rgb(0 0 0 / 0.45), 0 10px 24px rgb(0 0 0 / 0.5);
-    --shadow-slip: 0 2px 6px rgb(0 0 0 / 0.45), 0 18px 40px rgb(0 0 0 / 0.55);
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4), 0 2px 6px rgb(0 0 0 / 0.35);
-    --shadow-lip: 0 -6px 16px rgb(0 0 0 / 0.55), 0 -1px 0 rgb(255 255 255 / 0.06);
-    --selection: #e5392d;
-    --on-selection: #ffffff;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35), 0 2px 8px rgb(0 0 0 / 0.25);
+    --shadow-md: 0 2px 4px rgb(0 0 0 / 0.35), 0 12px 32px rgb(0 0 0 / 0.4);
+    --shadow-lg: 0 4px 10px rgb(0 0 0 / 0.4), 0 28px 64px rgb(0 0 0 / 0.55);
 
-    --phone-body: #050504;
-    --studio-brand: #7a2333;
+    --phone: #3a342a;
+    --photo-bg: #2c271f;
+
+    --studio-4: #57503f;
 
     --mark-tile: #f3ede3;
     --mark-check: #1d1a17;

@@ -142,6 +142,7 @@ export default function BucketDetail() {
     )
   }
 
+  const trial = profile?.plan === 'free'
   const room = bucket && profile ? profile.max_photos_per_bucket - bucket.photo_count : null
 
   return (
@@ -305,7 +306,9 @@ export default function BucketDetail() {
       {deleting && bucket && (
         <Modal
           title="Delete this bucket?"
-          description={`${bucket.name} and its ${plural(bucket.photo_count, 'photo')} will be deleted, and the guest link will stop working. This cannot be undone.`}
+          description={`${bucket.name} and its ${plural(bucket.photo_count, 'photo')} will be deleted, and the guest link will stop working. This cannot be undone.${
+            trial && bucket.photo_count > 0 ? ' This is your free event: after deleting it, you need a plan to add another.' : ''
+          }`}
           onClose={() => setDeleting(false)}
         >
           <div className="modal-actions">
@@ -537,7 +540,7 @@ function Uploader({
           </div>
           <h3>Drop photos or a folder here</h3>
           <p className="muted" style={{ marginTop: 4 }}>
-            JPG, PNG or WebP. Thousands at once is fine.
+            JPG, PNG or WebP, up to 80 MB each.
           </p>
           <div className="row" style={{ justifyContent: 'center', marginTop: 16 }}>
             <button className="btn btn-primary" onClick={(e) => (e.stopPropagation(), fileInput.current?.click())}>

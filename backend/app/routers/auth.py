@@ -1,11 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import get_current_user
-from ..models import User
-from ..schemas import ChangePasswordIn, LoginIn, TokenOut, UserOut
+from ..models import PhotographerProfile, Role, User
+from ..plans import limits
+from ..ratelimit import RateLimit
+from ..schemas import ChangePasswordIn, LoginIn, SignupIn, TokenOut, UserOut
 from ..security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -18,6 +21,28 @@ def login(body: LoginIn, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Email or password is incorrect")
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This account is disabled. Contact ClickQue.")
+    return TokenOut(token=create_access_token(user.id, user.role.value), user=UserOut.model_validate(user))
+
+
+@router.post("/signup", response_model=TokenOut, status_code=201, dependencies=[Depends(RateLimit(10, 3600))])
+def signup(body: SignupIn, db: Session = Depends(get_db)):
+    """A photographer creates their own account. It starts on the free trial (plans.py)."""
+    if body.website:  # honeypot filled: a bot
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Could not create the account")
+    email = body.email.lower()
+    taken = HTTPException(status.HTTP_409_CONFLICT, "An account with this email already exists. Sign in instead.")
+    if db.scalar(select(User.id).where(func.lower(User.email) == email)):
+        raise taken
+    user = User(email=email, password_hash=hash_password(body.password), role=Role.photographer, must_change_password=False)
+    user.profile = PhotographerProfile(
+        studio_name=body.studio_name, phone=body.phone or None, public_email=email, plan="free", **limits("free")
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:  # the same email, sent twice at once
+        db.rollback()
+        raise taken
     return TokenOut(token=create_access_token(user.id, user.role.value), user=UserOut.model_validate(user))
 
 

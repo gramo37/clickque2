@@ -5,12 +5,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
-from sqlalchemy import case, func, select
+from fastapi import HTTPException, status
+from sqlalchemy import case, func, or_, select
 from sqlalchemy.orm import Session
 
 from . import faces, storage
 from .config import get_settings
 from .models import Bucket, Face, Photo, PhotographerProfile, PhotoStatus
+from .plans import GB
 from .schemas import BucketOut, GuestBranding, ProfileOut
 
 
@@ -33,9 +35,49 @@ def logo_url(profile: PhotographerProfile) -> str | None:
     return storage.presign_get(profile.logo_key) if profile.logo_key else None
 
 
-def profile_out(profile: PhotographerProfile) -> ProfileOut:
-    data = {c: getattr(profile, c) for c in ProfileOut.model_fields if c != "logo_url"}
-    return ProfileOut(**data, logo_url=logo_url(profile))
+def profile_out(db: Session, profile: PhotographerProfile) -> ProfileOut:
+    computed = ("logo_url", "storage_used_bytes")
+    data = {c: getattr(profile, c) for c in ProfileOut.model_fields if c not in computed}
+    return ProfileOut(**data, logo_url=logo_url(profile), storage_used_bytes=usage(db, profile.user_id)[0])
+
+
+def counts_towards_limits():
+    """Photos that take up room: all that arrived, and those that may still be on their way.
+
+    An upload link works for an hour. A photo still `uploading` after that never arrived.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=storage.PUT_EXPIRY_SECONDS)
+    return or_(Photo.status != PhotoStatus.uploading, Photo.created_at > cutoff)
+
+
+def usage(db: Session, user_id: int, bucket_id: int | None = None) -> tuple[int, int]:
+    """Bytes of originals stored by a photographer, and the number of photos in one of their buckets."""
+    return db.execute(
+        select(
+            func.coalesce(func.sum(Photo.size_bytes), 0),
+            func.count(Photo.id).filter(Photo.bucket_id == bucket_id),
+        )
+        .join(Bucket, Bucket.id == Photo.bucket_id)
+        .where(Bucket.photographer_id == user_id, counts_towards_limits())
+    ).one()._tuple()
+
+
+def check_room(db: Session, profile: PhotographerProfile, bucket_id: int, files: int, size: int) -> None:
+    """Refuse an upload that would pass the plan's photo or storage limit."""
+    used, photos = usage(db, profile.user_id, bucket_id)
+    room = max(profile.max_photos_per_bucket - photos, 0)
+    if files > room:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            f"You chose {files:,} photos. This bucket can hold {profile.max_photos_per_bucket:,} and has room for {room:,} more.",
+        )
+    if profile.max_storage_gb is not None:
+        left = max(profile.max_storage_gb * GB - used, 0)
+        if size > left:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                f"You chose {size / GB:.2f} GB. Your plan has {profile.max_storage_gb} GB of storage with {left / GB:.2f} GB left.",
+            )
 
 
 def guest_branding(profile: PhotographerProfile) -> GuestBranding:

@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from .. import jobs, services, storage, upload_sessions
 from ..db import get_db
 from ..deps import require_photographer
-from ..models import Booking, Bucket, Face, Photo, PhotoStatus, UploadSession, User
+from ..models import Booking, Bucket, Enquiry, Face, Photo, PhotographerProfile, PhotoStatus, UploadSession, User
+from ..plans import PLANS
 from ..schemas import (
     BookingOut,
     BucketCreate,
@@ -19,6 +20,7 @@ from ..schemas import (
     PhotoDelete,
     PhotoOut,
     PhotoPage,
+    PlanRequestIn,
     ProfileOut,
     ProfileUpdate,
     UploadComplete,
@@ -51,8 +53,8 @@ def _safe_name(name: str) -> str:
 
 
 @router.get("/profile", response_model=ProfileOut)
-def get_profile(user: User = Depends(require_photographer)):
-    return services.profile_out(user.profile)
+def get_profile(user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    return services.profile_out(db, user.profile)
 
 
 @router.patch("/profile", response_model=ProfileOut)
@@ -62,7 +64,7 @@ def update_profile(body: ProfileUpdate, user: User = Depends(require_photographe
             continue
         setattr(user.profile, key, value)
     db.commit()
-    return services.profile_out(user.profile)
+    return services.profile_out(db, user.profile)
 
 
 @router.post("/profile/logo", response_model=ProfileOut)
@@ -80,17 +82,39 @@ async def upload_logo(
     storage.put_bytes(key, data, file.content_type)
     user.profile.logo_key = key
     db.commit()
-    return services.profile_out(user.profile)
+    return services.profile_out(db, user.profile)
 
 
 @router.delete("/profile/logo", response_model=ProfileOut)
 def remove_logo(user: User = Depends(require_photographer), db: Session = Depends(get_db)):
     user.profile.logo_key = None
     db.commit()
-    return services.profile_out(user.profile)
+    return services.profile_out(db, user.profile)
+
+
+@router.post("/plan-request", status_code=201)
+def request_plan(body: PlanRequestIn, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    """Ask for a paid plan. It lands in the admin's Enquiries; payment is arranged by hand."""
+    plan = PLANS[body.plan]
+    if body.billing not in plan.prices:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a billing period this plan has")
+    p = user.profile
+    message = f"Wants the {plan.name} plan, {plan.prices[body.billing]}."
+    repeat = select(Enquiry.id).where(
+        Enquiry.email == user.email, Enquiry.message == message, Enquiry.is_handled.is_(False)
+    )
+    if db.scalar(repeat.limit(1)) is None:
+        db.add(Enquiry(name=p.contact_name or p.studio_name, email=user.email, phone=p.phone, studio=p.studio_name, message=message))
+        db.commit()
+    return {"ok": True}
 
 
 # ---------- Buckets ----------
+
+
+def _lock_profile(db: Session, user: User) -> PhotographerProfile:
+    """Hold the profile row until commit, so parallel requests cannot pass a limit together."""
+    return db.get(PhotographerProfile, user.profile.id, with_for_update=True, populate_existing=True)
 
 
 @router.get("/buckets", response_model=list[BucketOut])
@@ -104,8 +128,13 @@ def list_buckets(user: User = Depends(require_photographer), db: Session = Depen
 
 @router.post("/buckets", response_model=BucketOut, status_code=201)
 def create_bucket(body: BucketCreate, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    profile = _lock_profile(db, user)
     existing = db.scalar(select(func.count(Bucket.id)).where(Bucket.photographer_id == user.id)) or 0
-    limit = user.profile.max_buckets
+    limit = profile.max_buckets
+    if profile.plan == "free" and (existing >= limit or profile.trial_used):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "The free trial covers one event. Choose a plan to add another."
+        )
     if existing >= limit:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
@@ -139,6 +168,9 @@ def update_bucket(
 @router.delete("/buckets/{bucket_id}", status_code=204)
 def delete_bucket(bucket_id: int, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
     bucket = _own_bucket(db, user, bucket_id)
+    arrived = select(Photo.id).where(Photo.bucket_id == bucket.id, Photo.status != PhotoStatus.uploading).limit(1)
+    if user.profile.plan == "free" and db.scalar(arrived):
+        user.profile.trial_used = True
     db.execute(update(Booking).where(Booking.bucket_id == bucket.id).values(bucket_id=None))
     db.execute(delete(Face).where(Face.bucket_id == bucket.id))
     db.execute(delete(Photo).where(Photo.bucket_id == bucket.id))
@@ -175,6 +207,8 @@ def start_upload_session(
     bucket_id: int, body: UploadSessionStart, user: User = Depends(require_photographer), db: Session = Depends(get_db)
 ):
     bucket = _own_bucket(db, user, bucket_id)
+    # Refuse the whole upload now, rather than halfway through it.
+    services.check_room(db, user.profile, bucket.id, body.files_total, body.bytes_total)
     session = UploadSession(
         photographer_id=user.id,
         bucket_id=bucket.id,
@@ -225,14 +259,7 @@ def start_uploads(
         if session.bucket_id != bucket.id:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "This upload belongs to another bucket")
         session_id = session.id
-    current = db.scalar(select(func.count(Photo.id)).where(Photo.bucket_id == bucket.id)) or 0
-    limit = user.profile.max_photos_per_bucket
-    if current + len(body.files) > limit:
-        room = max(limit - current, 0)
-        raise HTTPException(
-            status.HTTP_403_FORBIDDEN,
-            f"This bucket can hold {limit} photos and has room for {room} more.",
-        )
+    services.check_room(db, _lock_profile(db, user), bucket.id, len(body.files), sum(f.size for f in body.files))
     photos = []
     for f in body.files:
         if f.content_type not in ALLOWED_TYPES:
@@ -262,7 +289,7 @@ def start_uploads(
             photo_id=p.id,
             filename=p.filename,
             content_type=p.content_type,
-            url=storage.presign_put(p.original_key, p.content_type),
+            url=storage.presign_put(p.original_key, p.content_type, p.size_bytes),
         )
         for p in photos
     ]

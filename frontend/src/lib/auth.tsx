@@ -2,10 +2,19 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api, tokenStore } from './api'
 import type { User } from './types'
 
+export interface SignupDetails {
+  studio_name: string
+  email: string
+  phone: string
+  password: string
+  website: string
+}
+
 interface AuthState {
   user: User | null
   loading: boolean
   login: (email: string, password: string) => Promise<User>
+  signup: (details: SignupDetails) => Promise<User>
   logout: () => void
   setUser: (u: User) => void
 }
@@ -40,12 +49,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return res.user
   }, [])
 
+  const signup = useCallback(async (details: SignupDetails) => {
+    const res = await api<{ token: string; user: User }>('/api/auth/signup', { body: details, auth: false })
+    tokenStore.set(res.token)
+    setUser(res.user)
+    return res.user
+  }, [])
+
   const logout = useCallback(() => {
     tokenStore.clear()
     setUser(null)
   }, [])
 
-  return <AuthContext.Provider value={{ user, loading, login, logout, setUser }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, loading, login, signup, logout, setUser }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {
