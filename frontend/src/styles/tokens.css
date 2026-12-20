@@ -1,18 +1,12 @@
 /* The only file that holds raw color values. Components use these tokens.
    Same palette as clickque.app/tokens.css: warm paper ground, near-black ink, and one amber
-   accent taken from the ClickQue mark. */
-@font-face {
-  font-family: 'Archivo';
-  src: url('/fonts/archivo.woff2') format('woff2');
-  font-weight: 100 900;
-  font-stretch: 62% 125%;
-  font-display: swap;
-}
+   accent taken from the ClickQue mark. Fonts are the ones already on the visitor's device:
+   nothing is downloaded. */
 
 :root {
   color-scheme: light dark;
 
-  --font-body: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   --bg: #fbf9f4;
   --tint: #fdf6e7; /* sign-in ground */
@@ -102,9 +96,12 @@
 
 /* The guest gallery is white-label: it wears the photographer's brand, not ClickQue's.
    It keeps a neutral palette and the system font. */
-.guest {
+.guest,
+[data-template] {
   --font-body: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-family: var(--font-body);
+  --font-head: var(--font-body);
+  --band: var(--bg);
   --bg: #f7f7f5;
   --surface: #ffffff;
   --surface-2: #f1f1ee;
@@ -126,7 +123,8 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  .guest {
+  .guest,
+  [data-template] {
     --bg: #111213;
     --surface: #1a1b1d;
     --surface-2: #232427;
@@ -145,5 +143,180 @@
     --shadow-md: 0 4px 12px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.3);
     --shadow-lg: 0 16px 40px rgb(0 0 0 / 0.6);
     --photo-bg: #232427;
+  }
+}
+
+/* ---------- Guest page templates (pages/guest/templates.css) ----------
+   Classic is the block above. These come after it and win. The editor's template cards use them too. */
+
+[data-template='marigold'] {
+  --font-head: Georgia, 'Times New Roman', serif;
+  --bg: #fff6df;
+  --surface: #ffffff;
+  --surface-2: #fdebbf;
+  --surface-line: #efd9a3;
+  --text: #4a0d18;
+  --text-2: #6b2430;
+  --text-3: #7d3a42;
+  --accent: #8c1127;
+  --accent-hover: #74091c;
+  --accent-soft: #f9dfd9;
+  --on-accent: #fff6df;
+  --photo-bg: #f3dda6;
+  --band: #f7b52c;
+  --line: var(--surface-line);
+  --link: var(--accent);
+  --focus: var(--text);
+  --field: var(--surface);
+  --field-line: var(--text-3);
+}
+
+[data-template='palace'] {
+  --font-head: 'Palatino Linotype', Palatino, Georgia, serif;
+  color-scheme: dark;
+  --bg: #0f3d33;
+  --surface: #184c41;
+  --surface-2: #215a4e;
+  --surface-line: #2f6a5d;
+  --text: #f6eed9;
+  --text-2: #cdd9c8;
+  --text-3: #a9bdae;
+  --accent: #dcab4c;
+  --accent-hover: #e7bd68;
+  --accent-soft: #2f5a40;
+  --on-accent: #1d1503;
+  --photo-bg: #1c5044;
+  --line: var(--surface-line);
+  --link: var(--accent);
+  --focus: var(--text);
+  --field: var(--surface);
+  --field-line: var(--text-3);
+}
+
+[data-template='editorial'] {
+  --font-head: var(--font-body);
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f0f0f0;
+  --surface-line: #dedede;
+  --text: #0c0c0c;
+  --text-2: #4d4d4d;
+  --text-3: #666666;
+  --accent: #0c0c0c;
+  --accent-hover: #2e2e2e;
+  --accent-soft: #ececec;
+  --on-accent: #ffffff;
+  --photo-bg: #e6e6e6;
+  --line: var(--surface-line);
+  --link: var(--accent);
+  --focus: var(--text);
+  --field: var(--surface);
+  --field-line: var(--text-3);
+}
+
+[data-template='midnight'] {
+  --font-head: var(--font-body);
+  color-scheme: dark;
+  --bg: #0d1420;
+  --surface: #172131;
+  --surface-2: #222e41;
+  --surface-line: #2e3b50;
+  --text: #f1f4f9;
+  --text-2: #b0bccd;
+  --text-3: #8f9db1;
+  --accent: #ff9a76;
+  --accent-hover: #ffb094;
+  --accent-soft: #3b2a2c;
+  --on-accent: #2a0f05;
+  --photo-bg: #222e41;
+  --line: var(--surface-line);
+  --link: var(--accent);
+  --focus: var(--text);
+  --field: var(--surface);
+  --field-line: var(--text-3);
+}
+
+[data-template='letter'] {
+  --font-head: Georgia, 'Times New Roman', serif;
+  --bg: #e6cdc9;
+  --surface: #fffbfa;
+  --surface-2: #f6e6e3;
+  --surface-line: #e3c6c1;
+  --text: #47202a;
+  --text-2: #6c434d;
+  --text-3: #704852;
+  --accent: #8e3350;
+  --accent-hover: #772741;
+  --accent-soft: #f6dfe3;
+  --on-accent: #ffffff;
+  --photo-bg: #dbbdb8;
+  --line: var(--surface-line);
+  --link: var(--accent);
+  --focus: var(--text);
+  --field: var(--surface);
+  --field-line: var(--text-3);
+}
+
+/* Midnight looks the same in both themes. */
+@media (prefers-color-scheme: dark) {
+  [data-template='marigold'] {
+    --bg: #26070d;
+    --surface: #3a1017;
+    --surface-2: #4c1a20;
+    --surface-line: #5b262a;
+    --text: #ffdf9c;
+    --text-2: #e8bd7f;
+    --text-3: #cda06c;
+    --accent: #f7b52c;
+    --accent-hover: #ffc655;
+    --accent-soft: #4d2a12;
+    --on-accent: #33090f;
+    --photo-bg: #4c1a20;
+    --band: #4a0d18;
+  }
+
+  [data-template='palace'] {
+    --bg: #0a2821;
+    --surface: #12372e;
+    --surface-2: #1a453a;
+    --surface-line: #28554a;
+    --text: #f3ead4;
+    --text-2: #c0cfbd;
+    --text-3: #9db2a4;
+    --accent: #dcab4c;
+    --accent-hover: #e7bd68;
+    --accent-soft: #254a35;
+    --on-accent: #1d1503;
+    --photo-bg: #16382f;
+  }
+
+  [data-template='editorial'] {
+    --bg: #0c0c0c;
+    --surface: #191919;
+    --surface-2: #262626;
+    --surface-line: #333333;
+    --text: #f5f5f5;
+    --text-2: #b5b5b5;
+    --text-3: #979797;
+    --accent: #f5f5f5;
+    --accent-hover: #d8d8d8;
+    --accent-soft: #2a2a2a;
+    --on-accent: #0c0c0c;
+    --photo-bg: #262626;
+  }
+
+  [data-template='letter'] {
+    --bg: #241218;
+    --surface: #36202a;
+    --surface-2: #452b36;
+    --surface-line: #563945;
+    --text: #f8e6e8;
+    --text-2: #d6b3ba;
+    --text-3: #bb959d;
+    --accent: #eda9b8;
+    --accent-hover: #f5c0cb;
+    --accent-soft: #4b2a36;
+    --on-accent: #2b1118;
+    --photo-bg: #452b36;
   }
 }

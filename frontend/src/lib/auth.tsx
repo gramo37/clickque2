@@ -1,8 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, tokenStore } from './api'
-import type { User } from './types'
+import type { AccountType, User } from './types'
 
 export interface SignupDetails {
+  account_type: AccountType
   studio_name: string
   email: string
   phone: string

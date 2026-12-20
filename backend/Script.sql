@@ -38,7 +38,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS ix_clickque_users_email ON clickque_users (ema
 CREATE TABLE IF NOT EXISTS clickque_photographer_profiles (
     id SERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL UNIQUE REFERENCES clickque_users (id) ON DELETE CASCADE,
-    studio_name VARCHAR(120) NOT NULL,
+    account_type VARCHAR(20) NOT NULL DEFAULT 'studio', -- studio | individual
+    studio_name VARCHAR(120) NOT NULL,               -- an individual's own name
     contact_name VARCHAR(120),
     tagline VARCHAR(200),
     phone VARCHAR(40),
@@ -62,6 +63,7 @@ CREATE TABLE IF NOT EXISTS clickque_buckets (
     name VARCHAR(160) NOT NULL,
     event_date VARCHAR(20),
     slug VARCHAR(32) NOT NULL,
+    design JSON,                                     -- guest page design; NULL: the Classic template
     created_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_clickque_buckets_photographer_id ON clickque_buckets (photographer_id);
@@ -198,5 +200,9 @@ ALTER TABLE clickque_photographer_profiles ADD COLUMN IF NOT EXISTS plan_ends_at
 
 -- 2026-12-19: why a payment failed (webhook calls are a new table, in part 1)
 ALTER TABLE clickque_payments ADD COLUMN IF NOT EXISTS error TEXT;
+
+-- 2026-12-19: studio or individual accounts, and a guest page design per event
+ALTER TABLE clickque_photographer_profiles ADD COLUMN IF NOT EXISTS account_type VARCHAR(20) NOT NULL DEFAULT 'studio';
+ALTER TABLE clickque_buckets ADD COLUMN IF NOT EXISTS design JSON;
 
 COMMIT;

@@ -17,6 +17,14 @@ infra/          AWS CDK: hosting for clickque.app and app.clickque.app, the phot
 4. **Guest** opens the link or QR, takes a selfie and gets their photos. The selfie is matched in memory and never stored. Photos load a few at a time in best-match order, so the first ones appear while the rest download. A **Book** button saves a booking request to the photographer's dashboard.
 5. **Sign-up and plans**: photographers create an account at `/signup` and start on the free trial. They buy a plan from the plan buttons on clickque.app or the **Plan** page, and it is set up as soon as Dodo Payments confirms the payment (see Payments). While online payment is off, they send a request you see at `/admin/enquiries`; after they pay, pick their plan on the Photographers page. Plan limits and prices are in `backend/app/plans.py`.
 
+## Account types and guest page designs
+
+An account is a **studio** or an **individual**, chosen at signup and changeable under Branding / Profile. Guests of a studio see its brand, contacts and Book buttons. Guests of an individual see none of that, only "Shared by {name}", which can be turned off; the API does not send an individual's contact details and refuses bookings for them.
+
+Each bucket has its own guest page design, edited at `/dashboard/buckets/:id/design`: one of six templates, a cover photo (phones can have their own photo, and have their own crop), text, a color, and extra sections (note, schedule, photos). It is stored as JSON in `clickque_buckets.design` and checked by `Design` in `backend/app/schemas.py`. Cover and section photos are visible to everyone with the link.
+
+To add a template: its key in `Design` (schemas.py) and `frontend/src/lib/design.ts`, its colors and font in `styles/tokens.css` (fonts must be ones devices already have; the app and website download none), its layout in `pages/guest/templates.css`, and its card in `pages/dashboard/design.css`. The editor's preview is the real guest page (`GuestHome.tsx`) in a frame at `/design-preview`.
+
 ## Face matching
 
 Runs on our own server with no external API: OpenCV **YuNet** (face detection, MIT license) and **SFace** (face embeddings, Apache-2.0). Both licenses allow commercial use. InsightFace's pretrained models were avoided because they are licensed for non-commercial research only.

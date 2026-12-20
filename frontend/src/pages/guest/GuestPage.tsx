@@ -1,12 +1,11 @@
-import { Aperture, Camera, ChevronLeft, ChevronRight, Download, AtSign, Globe, ImageUp, Mail, Phone, RefreshCw, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { Aperture, ChevronLeft, ChevronRight, Download, RefreshCw, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
-import { Mark } from '../../components/Shell'
-import { ErrorNote, Field, Modal, Skeleton } from '../../components/ui'
+import { ErrorNote, Field, Modal } from '../../components/ui'
 import { api, ApiError, errorText } from '../../lib/api'
-import { contrastOn, formatDate, plural } from '../../lib/format'
+import { plural } from '../../lib/format'
 import type { GuestEvent, GuestMatch, GuestPhotoLinks } from '../../lib/types'
-import './guest.css'
+import { canBook, GuestFooter, GuestFrame, GuestHeader, GuestHero, GuestSections, StudioCard } from './GuestHome'
 
 /** How many photos download at once; the rest wait their turn so the first ones show fast. */
 const PARALLEL_LOADS = 3
@@ -52,22 +51,10 @@ export default function GuestPage() {
     api<GuestEvent>(`/api/g/${slug}`, { auth: false })
       .then((e) => {
         setEvent(e)
-        document.title = `${e.name} · ${e.branding.studio_name}`
+        document.title = [e.name, e.branding.studio_name].filter(Boolean).join(' · ')
       })
       .catch((e) => setGone(e instanceof ApiError ? e.message : errorText(e)))
   }, [slug])
-
-  const brandStyle = useMemo(() => {
-    if (!event) return undefined
-    const c = event.branding.brand_color
-    return {
-      '--accent': c,
-      '--accent-hover': `color-mix(in srgb, ${c} 88%, var(--text))`,
-      '--accent-soft': `color-mix(in srgb, ${c} 14%, var(--surface))`,
-      '--focus': c,
-      '--on-accent': contrastOn(c) === 'dark' ? 'var(--ink-on-light)' : 'var(--ink-on-dark)',
-    } as CSSProperties
-  }, [event])
 
   /** Full-size and download links are signed only when a guest opens a photo (plus the next one, to warm it). */
   const needFull = useCallback(
@@ -129,6 +116,7 @@ export default function GuestPage() {
   }
 
   const b = event?.branding
+  const bookable = event !== null && canBook(event)
   const matches = phase.kind === 'results' ? phase.matches : []
   const visible = matches.slice(0, shown)
 
@@ -156,62 +144,15 @@ export default function GuestPage() {
 
 
   return (
-    <div className="guest" style={brandStyle}>
-      <header className="guest-header">
-        <div className="guest-wrap guest-header-inner">
-          {b ? (
-            <div className="guest-studio">
-              {b.logo_url ? <img className="guest-logo" src={b.logo_url} alt="" /> : <span className="guest-logo guest-logo-fallback">{b.studio_name.slice(0, 1)}</span>}
-              <div>
-                <div className="guest-studio-name">{b.studio_name}</div>
-                {b.tagline && <div className="subtle">{b.tagline}</div>}
-              </div>
-            </div>
-          ) : (
-            <Skeleton height={40} width={200} />
-          )}
-          {b && (
-            <button className="btn btn-primary hide-mobile" onClick={() => setBooking(true)}>
-              Book {b.studio_name}
-            </button>
-          )}
-        </div>
-      </header>
+    <GuestFrame event={event}>
+      <input ref={cameraInput} type="file" accept="image/*" capture="user" hidden onChange={(e) => (e.target.files?.[0] && findPhotos(e.target.files[0]), (e.target.value = ''))} />
+      <input ref={galleryInput} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && findPhotos(e.target.files[0]), (e.target.value = ''))} />
+      <GuestHeader event={event} onBook={() => setBooking(true)} showName={phase.kind !== 'idle'} />
+      {phase.kind === 'idle' && (
+        <GuestHero event={event} error={error} onSelfie={() => cameraInput.current?.click()} onUpload={() => galleryInput.current?.click()} />
+      )}
 
       <main className="guest-wrap guest-main">
-        <input ref={cameraInput} type="file" accept="image/*" capture="user" hidden onChange={(e) => (e.target.files?.[0] && findPhotos(e.target.files[0]), (e.target.value = ''))} />
-        <input ref={galleryInput} type="file" accept="image/*" hidden onChange={(e) => (e.target.files?.[0] && findPhotos(e.target.files[0]), (e.target.value = ''))} />
-
-        {phase.kind === 'idle' && (
-          <section className="guest-hero">
-            {event ? (
-              <>
-                <p className="guest-eyebrow">{[event.event_date && formatDate(event.event_date), plural(event.photo_count, 'photo')].filter(Boolean).join(' · ')}</p>
-                <h1>{event.name}</h1>
-                <p className="muted guest-lede">Take a selfie and we will find every photo you are in.</p>
-              </>
-            ) : (
-              <div className="stack-sm" style={{ alignItems: 'center' }}>
-                <Skeleton height={14} width={160} />
-                <Skeleton height={34} width={280} />
-              </div>
-            )}
-            <ErrorNote error={error} />
-            <div className="guest-actions">
-              <button className="btn btn-primary guest-big" onClick={() => cameraInput.current?.click()} disabled={!event}>
-                <Camera size={20} /> Take a selfie
-              </button>
-              <button className="btn guest-big" onClick={() => galleryInput.current?.click()} disabled={!event}>
-                <ImageUp size={20} /> Upload a photo
-              </button>
-            </div>
-            <p className="subtle">
-              Your selfie is only used to find your photos, by matching faces. It is not saved.{' '}
-              <a href="https://clickque.app/privacy/" target="_blank" rel="noreferrer">Privacy policy</a>
-            </p>
-          </section>
-        )}
-
         {phase.kind !== 'idle' && (
           <section className="stack">
             <div className="guest-result-head">
@@ -244,6 +185,9 @@ export default function GuestPage() {
                 </button>
               )}
             </div>
+            {phase.kind === 'results' && (
+              <p className="subtle">Face matching can miss a photo or show one you are not in. If some are missing, try another selfie or ask {b?.studio_name || 'the person who shared this link'}.</p>
+            )}
             {phase.kind === 'results' && phase.processing > 0 && (
               <div className="alert alert-warning">
                 {plural(phase.processing, 'photo')} from this event {phase.processing === 1 ? 'is' : 'are'} still being prepared. Check back later for more.
@@ -276,32 +220,19 @@ export default function GuestPage() {
           </section>
         )}
 
-        {b && <StudioCard b={b} onBook={() => setBooking(true)} />}
+        {event && phase.kind === 'idle' && <GuestSections event={event} />}
+        {b && bookable && <StudioCard b={b} onBook={() => setBooking(true)} />}
       </main>
 
-      <footer className="guest-footer">
-        <a href="https://clickque.app" target="_blank" rel="noreferrer">
-          <Mark size={16} /> Powered by ClickQue
-        </a>
-        <a href="https://clickque.app/privacy/" target="_blank" rel="noreferrer">Privacy</a>
-        <a href="https://clickque.app/terms/" target="_blank" rel="noreferrer">Terms</a>
-      </footer>
-
-      {b && (
-        <div className="guest-mobile-cta">
-          <button className="btn btn-primary btn-block" onClick={() => setBooking(true)}>
-            Book {b.studio_name}
-          </button>
-        </div>
-      )}
+      <GuestFooter event={event} onBook={() => setBooking(true)} />
 
       {viewer !== null && <Viewer matches={visible} full={full} needFull={needFull} index={viewer} onIndex={setViewer} onClose={() => setViewer(null)} />}
       {booking && b && <BookingForm slug={slug} studio={b.studio_name} onClose={() => setBooking(false)} />}
-    </div>
+    </GuestFrame>
   )
 }
 
-/** Shows every slot at once, then downloads photos a few at a time in rank order so each appears as soon as it is ready. */
+/** Shows every slot at once, then downloads photos a few at a time from the top so each appears as soon as it is ready. */
 function ProgressiveGrid({ matches, onOpen }: { matches: GuestMatch[]; onOpen: (i: number) => void }) {
   const [allowed, setAllowed] = useState(PARALLEL_LOADS)
   const [loaded, setLoaded] = useState<Set<number>>(() => new Set())
@@ -426,45 +357,6 @@ function Viewer({
         </button>
       )}
     </div>
-  )
-}
-
-function StudioCard({ b, onBook }: { b: GuestEvent['branding']; onBook: () => void }) {
-  const ig = b.instagram?.replace(/^@/, '')
-  return (
-    <section className="card guest-studio-card">
-      <div className="stack-sm">
-        <h2>Planning an event?</h2>
-        <p className="muted">
-          {b.studio_name} took these photos. Book them for your wedding, engagement or celebration.
-        </p>
-      </div>
-      <div className="row">
-        <button className="btn btn-primary" onClick={onBook}>
-          Book {b.studio_name}
-        </button>
-        {b.phone && (
-          <a className="btn" href={`tel:${b.phone}`}>
-            <Phone size={16} /> Call
-          </a>
-        )}
-        {b.public_email && (
-          <a className="btn" href={`mailto:${b.public_email}`}>
-            <Mail size={16} /> Email
-          </a>
-        )}
-        {ig && (
-          <a className="btn" href={`https://instagram.com/${ig}`} target="_blank" rel="noreferrer">
-            <AtSign size={16} /> {ig}
-          </a>
-        )}
-        {b.website && (
-          <a className="btn" href={b.website} target="_blank" rel="noreferrer">
-            <Globe size={16} /> Website
-          </a>
-        )}
-      </div>
-    </section>
   )
 }
 

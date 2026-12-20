@@ -10,6 +10,8 @@ web
 
 Primary: wedding and event photographers in India, often small studios, who deliver thousands of photos per event. Today they hand over a Google Drive link and field "send me just my photos" requests from guests for weeks afterwards.
 
+Also: individuals sharing photos of their own event. They have no brand and take no bookings, so nothing on their pages may mention a studio or offer one.
+
 Secondary (never the buyer): wedding guests on their phones, usually reached through a QR card at the venue or a link in the family WhatsApp group.
 
 ## Product Purpose
@@ -32,7 +34,7 @@ Success on the marketing site (clickque.app): a photographer creates a free acco
 
 ## Capabilities and Constraints
 
-Shipped: bulk upload to a bucket per event, QR and link per bucket, selfie matching with photos appearing progressively, full-resolution downloads, photographer branding (logo, colour, contacts), guest booking requests on the photographer dashboard, links that expire on schedule, admin-set limits per photographer.
+Shipped: bulk upload to a bucket per event, QR and link per bucket, selfie matching with photos appearing progressively, full-resolution downloads, photographer branding (logo, colour, contacts), studio or individual accounts, six guest page templates with a visual editor, guest booking requests on the photographer dashboard, links that expire on schedule, admin-set limits per photographer.
 
 Not shipped yet (say "coming soon" if shown at all): reel generated from a guest's photos with the studio's branding at the end; email notifications to photographers.
 

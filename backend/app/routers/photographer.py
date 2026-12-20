@@ -16,10 +16,13 @@ from ..schemas import (
     BucketCreate,
     BucketOut,
     BucketUpdate,
+    Design,
+    GuestEvent,
     HandledIn,
     PhotoDelete,
     PhotoOut,
     PhotoPage,
+    PhotoUrl,
     PlanRequestIn,
     ProfileOut,
     ProfileUpdate,
@@ -60,7 +63,7 @@ def get_profile(user: User = Depends(require_photographer), db: Session = Depend
 @router.patch("/profile", response_model=ProfileOut)
 def update_profile(body: ProfileUpdate, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
     for key, value in body.model_dump(exclude_unset=True).items():
-        if key in ("studio_name", "brand_color") and not value:
+        if key in ("account_type", "studio_name", "brand_color") and not value:
             continue
         setattr(user.profile, key, value)
     db.commit()
@@ -104,7 +107,7 @@ def request_plan(body: PlanRequestIn, user: User = Depends(require_photographer)
         Enquiry.email == user.email, Enquiry.message == message, Enquiry.is_handled.is_(False)
     )
     if db.scalar(repeat.limit(1)) is None:
-        db.add(Enquiry(name=p.contact_name or p.studio_name, email=user.email, phone=p.phone, studio=p.studio_name, message=message))
+        db.add(Enquiry(name=p.contact_name or p.studio_name, email=user.email, phone=p.phone, studio=p.studio_name if p.account_type == "studio" else None, message=message))
         db.commit()
     return {"ok": True}
 
@@ -180,6 +183,34 @@ def delete_bucket(bucket_id: int, user: User = Depends(require_photographer), db
     services.forget_bucket(bucket_id)
     for prefix in storage.bucket_prefixes(bucket_id):
         storage.delete_prefix(prefix)
+
+
+# ---------- Guest page design ----------
+
+
+@router.get("/buckets/{bucket_id}/design", response_model=GuestEvent)
+def get_design(bucket_id: int, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    """What guests see now, design included, so the editor can preview it."""
+    return services.guest_event(db, _own_bucket(db, user, bucket_id), user.profile, for_owner=True)
+
+
+@router.put("/buckets/{bucket_id}/design", response_model=GuestEvent)
+def save_design(bucket_id: int, body: Design, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    """Guests see the new design the next time they open the link."""
+    bucket = _own_bucket(db, user, bucket_id)
+    bucket.design = body.model_dump()
+    db.commit()
+    return services.guest_event(db, bucket, user.profile, for_owner=True)
+
+
+@router.get("/buckets/{bucket_id}/photos/{photo_id}/web", response_model=PhotoUrl)
+def photo_web_url(bucket_id: int, photo_id: int, user: User = Depends(require_photographer), db: Session = Depends(get_db)):
+    """The large copy of one photo, to preview it as a cover."""
+    bucket = _own_bucket(db, user, bucket_id)
+    photo = db.get(Photo, photo_id)
+    if photo is None or photo.bucket_id != bucket.id or not photo.web_key:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Photo not found")
+    return PhotoUrl(url=storage.presign_get(photo.web_key))
 
 
 # ---------- Uploads ----------

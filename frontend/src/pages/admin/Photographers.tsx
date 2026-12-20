@@ -1,10 +1,10 @@
 import { KeyRound, Pencil, Plus, Users } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { copyText, Empty, ErrorNote, Field, Modal, Skeleton, useToast } from '../../components/ui'
+import { AccountTypeSwitch, copyText, Empty, ErrorNote, Field, Modal, Skeleton, useToast } from '../../components/ui'
 import { api, errorText } from '../../lib/api'
 import { formatBytes, formatDate, plural } from '../../lib/format'
 import { PLAN_LIMITS, PLAN_NAMES, UNLIMITED_BUCKETS, type PlanKey } from '../../lib/plans'
-import type { AdminStats, Photographer } from '../../lib/types'
+import type { AccountType, AdminStats, Photographer } from '../../lib/types'
 
 type Created = { photographer: Photographer; temp_password: string }
 
@@ -81,7 +81,7 @@ export default function Photographers() {
             <table className="table">
               <thead>
                 <tr>
-                  <th>Studio</th>
+                  <th>Account</th>
                   <th>Status</th>
                   <th>Usage</th>
                   <th>Plan and limits</th>
@@ -94,6 +94,7 @@ export default function Photographers() {
                   <tr key={p.id}>
                     <td>
                       <div style={{ fontWeight: 560 }}>{p.studio_name}</div>
+                      {p.account_type === 'individual' && <span className="badge">Individual</span>}
                       <div className="subtle">{p.email}</div>
                       {p.phone && <div className="subtle">{p.phone}</div>}
                     </td>
@@ -223,6 +224,7 @@ function PhotographerForm({
 }) {
   const [form, setForm] = useState({
     email: existing?.email ?? '',
+    account_type: existing?.account_type ?? ('studio' as AccountType),
     studio_name: existing?.studio_name ?? '',
     contact_name: existing?.contact_name ?? '',
     phone: existing?.phone ?? '',
@@ -259,6 +261,7 @@ function PhotographerForm({
     setBusy(true)
     setError(null)
     const body = {
+      account_type: form.account_type,
       studio_name: form.studio_name.trim(),
       contact_name: form.contact_name.trim() || null,
       phone: form.phone.trim() || null,
@@ -291,7 +294,8 @@ function PhotographerForm({
             <input id="pe" className="input" type="email" required value={form.email} onChange={set('email')} />
           </Field>
         )}
-        <Field label="Studio name" htmlFor="ps">
+        <AccountTypeSwitch value={form.account_type} onChange={(account_type) => setForm({ ...form, account_type })} />
+        <Field label={form.account_type === 'studio' ? 'Studio name' : 'Name'} htmlFor="ps">
           <input id="ps" className="input" required value={form.studio_name} onChange={set('studio_name')} />
         </Field>
         <div className="grid-2">

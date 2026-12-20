@@ -1,4 +1,4 @@
-import { CalendarCheck, CreditCard, Cpu, Images, Inbox, LogOut, Palette, ShieldCheck, UploadCloud, Users } from 'lucide-react'
+import { CalendarCheck, CreditCard, Cpu, Images, Inbox, LogOut, Palette, ShieldCheck, UploadCloud, UserRound, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
@@ -20,6 +20,11 @@ const PHOTOGRAPHER_NAV: NavItem[] = [
   { to: '/dashboard/branding', label: 'Branding', icon: <Palette size={18} /> },
   { to: '/dashboard/plan', label: 'Plan', icon: <CreditCard size={18} /> },
 ]
+
+/** An individual has nobody to take bookings from and no brand, only a name. */
+const INDIVIDUAL_NAV: NavItem[] = PHOTOGRAPHER_NAV.filter((i) => i.to !== '/dashboard/bookings').map((i) =>
+  i.to === '/dashboard/branding' ? { ...i, label: 'Profile', icon: <UserRound size={18} /> } : i,
+)
 
 /** The ClickQue mark: a camera with a check in the lens. Colors follow the theme tokens. */
 export function Mark({ size = 28 }: { size?: number }) {
@@ -44,7 +49,7 @@ export function Logo() {
 
 export default function Shell({ variant }: { variant: 'admin' | 'photographer' }) {
   const { user, logout } = useAuth()
-  const items = variant === 'admin' ? ADMIN_NAV : PHOTOGRAPHER_NAV
+  const items = variant === 'admin' ? ADMIN_NAV : user?.account_type === 'individual' ? INDIVIDUAL_NAV : PHOTOGRAPHER_NAV
   const links = items.map((i) => (
     <NavLink key={i.to} to={i.to} end={i.end}>
       {i.icon}

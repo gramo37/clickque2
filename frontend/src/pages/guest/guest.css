@@ -52,7 +52,7 @@
 }
 
 .guest-studio-name {
-  font-weight: 650;
+  font-weight: 600;
   font-size: 16px;
   line-height: 1.25;
 }
@@ -66,14 +66,141 @@
   gap: 32px;
 }
 
+.guest-band {
+  width: 100%;
+}
+
+.guest-hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: inherit;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.guest-cover {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--photo-bg);
+  flex-shrink: 0;
+}
+
+/* The crop for this screen; .cropped (app.css) draws it. The breakpoint matches <source> in GuestHome.tsx. */
+.guest-cover {
+  --crop-x: var(--phone-x);
+  --crop-y: var(--phone-y);
+  --crop-zoom: var(--phone-zoom);
+}
+
+@media (min-width: 720px) {
+  .guest-cover {
+    --crop-x: var(--desktop-x);
+    --crop-y: var(--desktop-y);
+    --crop-zoom: var(--desktop-zoom);
+  }
+}
+
+.guest-privacy {
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.guest-privacy a {
+  color: inherit;
+}
+
+.guest-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 680px;
+  width: 100%;
+}
+
+.guest-section h2 {
+  font-size: 24px;
+  line-height: 1.15;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.guest-section > p {
+  white-space: pre-line;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.guest-section dl {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+}
+
+.guest-section dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+
+.guest-section dt {
+  font-weight: 600;
+}
+
+.guest-section dd {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.guest .guest-section-photos {
+  max-width: none;
+}
+
+.guest-strip {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
+.guest-strip[data-count='1'] {
+  grid-template-columns: minmax(0, 480px);
+  justify-content: center;
+}
+
+@media (min-width: 720px) {
+  .guest-strip {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .guest-strip[data-count='2'] {
+    grid-template-columns: repeat(2, minmax(0, 420px));
+    justify-content: center;
+  }
+  .guest-strip[data-count='3'] {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.guest-strip img {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  border-radius: 8px;
+  background: var(--photo-bg);
+  display: block;
+}
+
 .guest-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   gap: 16px;
-  padding: 32px 0 16px;
-  max-width: 560px;
+  padding: 64px 16px 16px;
+  max-width: 592px;
   margin: 0 auto;
   width: 100%;
 }
@@ -82,6 +209,7 @@
   font-size: clamp(28px, 6vw, 40px);
   line-height: 1.15;
   text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 .guest-eyebrow {
@@ -92,6 +220,9 @@
 
 .guest-lede {
   font-size: 17px;
+  color: var(--text-2);
+  text-wrap: pretty;
+  white-space: pre-line;
 }
 
 .guest-actions {
@@ -197,8 +328,12 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 0 20px;
-  padding: 24px 16px calc(96px + env(safe-area-inset-bottom));
+  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
   font-size: 13px;
+}
+
+.guest-footer-cta {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
 }
 
 .guest-footer a {
@@ -211,7 +346,7 @@
 }
 
 @media (min-width: 720px) {
-  .guest-footer {
+  .guest-footer-cta {
     padding-bottom: 24px;
   }
 }

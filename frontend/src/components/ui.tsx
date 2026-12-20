@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { AccountType } from '../lib/types'
 
 /* ---------- Modal ---------- */
 
@@ -88,6 +89,24 @@ export function Field({
       <label htmlFor={htmlFor}>{label}</label>
       {children}
       {hint && <span className="hint">{hint}</span>}
+    </div>
+  )
+}
+
+export function AccountTypeSwitch({ value, onChange }: { value: AccountType; onChange: (t: AccountType) => void }) {
+  return (
+    <div className="stack-sm">
+      <div className="switch switch-fill" role="group" aria-label="Account type">
+        <button type="button" aria-pressed={value === 'individual'} onClick={() => onChange('individual')}>
+          Individual
+        </button>
+        <button type="button" aria-pressed={value === 'studio'} onClick={() => onChange('studio')}>
+          Studio
+        </button>
+      </div>
+      <p className="subtle" aria-live="polite">
+        {value === 'studio' ? 'For photographers. Guests see your studio and can book you.' : 'For sharing photos of your own event. Guests see no booking button.'}
+      </p>
     </div>
   )
 }

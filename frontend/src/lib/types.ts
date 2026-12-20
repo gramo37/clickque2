@@ -1,15 +1,23 @@
+import type { Design } from './design'
 import type { Billing, PlanKey } from './plans'
 
 export type Role = 'admin' | 'photographer'
+
+/** studio: a business guests can book. individual: someone sharing their own event. */
+export type AccountType = 'studio' | 'individual'
 
 export interface User {
   id: number
   email: string
   role: Role
   must_change_password: boolean
+  /** Null: an admin. */
+  account_type: AccountType | null
 }
 
 export interface Profile {
+  account_type: AccountType
+  /** An individual's own name. */
   studio_name: string
   contact_name: string | null
   tagline: string | null
@@ -83,6 +91,7 @@ export interface Photographer {
   is_active: boolean
   must_change_password: boolean
   created_at: string
+  account_type: AccountType
   studio_name: string
   contact_name: string | null
   phone: string | null
@@ -155,6 +164,7 @@ export interface Booking {
 }
 
 export interface GuestBranding {
+  account_type: AccountType
   studio_name: string
   tagline: string | null
   phone: string | null
@@ -170,6 +180,12 @@ export interface GuestEvent {
   event_date: string | null
   photo_count: number
   branding: GuestBranding
+  design: Design
+  cover_url: string | null
+  /** Null: phones show cover_url. */
+  phone_cover_url: string | null
+  /** Thumbnails of the photos the design shows to everyone. */
+  photo_urls: Record<number, string>
 }
 
 export interface GuestMatch {

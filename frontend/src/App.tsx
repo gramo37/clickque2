@@ -15,8 +15,11 @@ import Bookings from './pages/dashboard/Bookings'
 import Branding from './pages/dashboard/Branding'
 import BucketDetail from './pages/dashboard/BucketDetail'
 import Buckets from './pages/dashboard/Buckets'
+import DesignEditor from './pages/dashboard/DesignEditor'
 import PaymentResult from './pages/dashboard/PaymentResult'
 import Plan from './pages/dashboard/Plan'
+import { PREVIEW_PATH } from './lib/design'
+import DesignPreview from './pages/guest/DesignPreview'
 import GuestPage from './pages/guest/GuestPage'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
@@ -47,6 +50,8 @@ export default function App() {
             <Route path="/signup" element={<Signup />} />
             <Route path="/change-password" element={<Gate><ChangePassword /></Gate>} />
             <Route path="/e/:slug" element={<GuestPage />} />
+            <Route path={PREVIEW_PATH} element={<DesignPreview />} />
+            <Route path="/dashboard/buckets/:id/design" element={<Gate role="photographer"><DesignEditor /></Gate>} />
             <Route element={<Gate role="admin"><Shell variant="admin" /></Gate>}>
               <Route path="/admin" element={<AdminPhotographers />} />
               <Route path="/admin/uploads" element={<AdminUploads />} />

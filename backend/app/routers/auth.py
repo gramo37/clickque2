@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import get_current_user
-from ..models import PhotographerProfile, Role, User
+from ..models import AccountType, PhotographerProfile, Role, User
 from ..plans import limits
 from ..ratelimit import RateLimit
 from ..schemas import ChangePasswordIn, LoginIn, SignupIn, TokenOut, UserOut
@@ -34,8 +34,15 @@ def signup(body: SignupIn, db: Session = Depends(get_db)):
     if db.scalar(select(User.id).where(func.lower(User.email) == email)):
         raise taken
     user = User(email=email, password_hash=hash_password(body.password), role=Role.photographer, must_change_password=False)
+    studio = body.account_type == "studio"
     user.profile = PhotographerProfile(
-        studio_name=body.studio_name, phone=body.phone or None, public_email=email, plan="free", **limits("free")
+        account_type=AccountType(body.account_type),
+        studio_name=body.studio_name,
+        contact_name=None if studio else body.studio_name,
+        phone=body.phone or None,
+        public_email=email if studio else None,
+        plan="free",
+        **limits("free"),
     )
     db.add(user)
     try:

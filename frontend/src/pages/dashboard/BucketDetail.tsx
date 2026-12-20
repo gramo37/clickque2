@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Copy, Download, ExternalLink, ImagePlus, Images, Pencil, RotateCcw, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, Check, Copy, Download, ExternalLink, ImagePlus, Images, LayoutTemplate, Pencil, RotateCcw, Trash2, Upload } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
@@ -163,6 +163,9 @@ export default function BucketDetail() {
         </div>
         {bucket && (
           <div className="row">
+            <Link className="btn" to={`/dashboard/buckets/${bucket.id}/design`}>
+              <LayoutTemplate size={16} /> Design guest page
+            </Link>
             <button className="btn" onClick={() => setEditing(true)}>
               <Pencil size={16} /> Edit
             </button>
@@ -283,7 +286,7 @@ export default function BucketDetail() {
           </div>
         </div>
 
-        <aside className="detail-side">{bucket && <SharePanel bucket={bucket} studio={profile?.studio_name} />}</aside>
+        <aside className="detail-side">{bucket && <SharePanel bucket={bucket} studio={profile?.account_type === 'studio' ? profile.studio_name : undefined} />}</aside>
       </div>
 
       {editing && bucket && <EditBucket bucket={bucket} onClose={() => setEditing(false)} onSaved={(b) => (setBucket(b), setEditing(false))} />}

@@ -1,20 +1,22 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { Logo } from '../components/Shell'
-import { ErrorNote, Field } from '../components/ui'
+import { AccountTypeSwitch, ErrorNote, Field } from '../components/ui'
 import { api, errorText } from '../lib/api'
 import { homeFor, useAuth } from '../lib/auth'
 import { askForPlan, openCheckout } from '../lib/billing'
 import { wantedPlan } from '../lib/plans'
-import type { BillingInfo } from '../lib/types'
+import type { AccountType, BillingInfo } from '../lib/types'
 
 /** Create an account on the free trial. Plan buttons on the website add ?plan=&billing= to go on to a paid plan. */
 export default function Signup() {
   const { user, loading, signup } = useAuth()
   const [query] = useSearchParams()
   const [form, setForm] = useState({ studio_name: '', email: '', phone: '', password: '', website: '' })
+  const [type, setType] = useState<AccountType>('studio')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const studio = type === 'studio'
   const wanted = wantedPlan(query)
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value })
 
@@ -26,7 +28,7 @@ export default function Signup() {
     setBusy(true)
     setError(null)
     try {
-      await signup({ ...form, email: form.email.trim() })
+      await signup({ ...form, account_type: type, email: form.email.trim(), phone: studio ? form.phone : '' })
     } catch (err) {
       setError(errorText(err))
       setBusy(false)
@@ -46,15 +48,18 @@ export default function Signup() {
           </p>
         </div>
         <ErrorNote error={error} />
-        <Field label="Studio name" hint="Guests see this on your gallery" htmlFor="studio">
-          <input id="studio" className="input" autoComplete="organization" required maxLength={120} value={form.studio_name} onChange={set('studio_name')} />
+        <AccountTypeSwitch value={type} onChange={setType} />
+        <Field label={studio ? 'Studio name' : 'Your name'} hint={studio ? 'Guests see this on your gallery' : 'You can choose whether guests see it'} htmlFor="studio">
+          <input id="studio" className="input" autoComplete={studio ? 'organization' : 'name'} required maxLength={120} value={form.studio_name} onChange={set('studio_name')} />
         </Field>
         <Field label="Email" htmlFor="email">
           <input id="email" className="input" type="email" autoComplete="email" required value={form.email} onChange={set('email')} />
         </Field>
-        <Field label="Phone (optional)" hint="Shown on your gallery so guests can reach you" htmlFor="phone">
-          <input id="phone" className="input" type="tel" autoComplete="tel" maxLength={40} value={form.phone} onChange={set('phone')} />
-        </Field>
+        {studio && (
+          <Field label="Phone (optional)" hint="Shown on your gallery so guests can reach you" htmlFor="phone">
+            <input id="phone" className="input" type="tel" autoComplete="tel" maxLength={40} value={form.phone} onChange={set('phone')} />
+          </Field>
+        )}
         <Field label="Password" hint="At least 8 characters" htmlFor="password">
           <input id="password" className="input" type="password" autoComplete="new-password" required minLength={8} maxLength={72} value={form.password} onChange={set('password')} />
         </Field>

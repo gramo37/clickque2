@@ -11,9 +11,9 @@ from sqlalchemy.orm import Session
 
 from . import faces, storage
 from .config import get_settings
-from .models import Bucket, Face, Photo, PhotographerProfile, PhotoStatus
+from .models import AccountType, Bucket, Face, Photo, PhotographerProfile, PhotoStatus
 from .plans import GB
-from .schemas import BucketOut, GuestBranding, ProfileOut
+from .schemas import BucketOut, Design, GuestBranding, GuestEvent, ProfileOut
 
 
 def aware(dt: datetime) -> datetime:
@@ -94,7 +94,15 @@ def check_room(db: Session, profile: PhotographerProfile, bucket_id: int, files:
 
 
 def guest_branding(profile: PhotographerProfile) -> GuestBranding:
+    if profile.account_type == AccountType.individual:  # a private person: their name and nothing else
+        return GuestBranding(
+            account_type="individual",
+            studio_name=profile.studio_name,
+            brand_color=profile.brand_color,
+            tagline=None, phone=None, public_email=None, website=None, instagram=None, logo_url=None,
+        )
     return GuestBranding(
+        account_type="studio",
         studio_name=profile.studio_name,
         tagline=profile.tagline,
         phone=profile.phone,
@@ -103,6 +111,30 @@ def guest_branding(profile: PhotographerProfile) -> GuestBranding:
         instagram=profile.instagram,
         brand_color=profile.brand_color,
         logo_url=logo_url(profile),
+    )
+
+
+def guest_event(db: Session, bucket: Bucket, profile: PhotographerProfile, for_owner: bool = False) -> GuestEvent:
+    """Everything the guest page shows before a selfie. The design editor previews with the same data."""
+    design = Design.model_validate(bucket.design or {})
+    branding = guest_branding(profile)
+    if branding.account_type == "individual" and not design.show_owner and not for_owner:
+        branding.studio_name = ""  # they chose not to be named, so do not send it either
+    ready = (Photo.bucket_id == bucket.id, Photo.status == PhotoStatus.ready)
+    count = db.scalar(select(func.count(Photo.id)).where(*ready)) or 0
+    # Photos deleted since the design was saved are simply left out.
+    shown = design.photo_ids() | design.cover_ids()
+    photos = db.execute(select(Photo.id, Photo.web_key, Photo.thumb_key).where(*ready, Photo.id.in_(shown))).all() if shown else []
+    covers = {p.id: storage.presign_get(p.web_key) for p in photos if p.web_key and p.id in design.cover_ids()}
+    return GuestEvent(
+        name=bucket.name,
+        event_date=bucket.event_date,
+        photo_count=count,
+        branding=branding,
+        design=design,
+        cover_url=covers.get(design.cover_photo_id),
+        phone_cover_url=covers.get(design.phone_cover_photo_id),
+        photo_urls={p.id: storage.presign_get(p.thumb_key) for p in photos if p.thumb_key and p.id in design.photo_ids()},
     )
 
 
@@ -230,7 +262,10 @@ def _bucket_index(db: Session, bucket_id: int, face_count: int) -> _Index:
 
 
 def match_photos(db: Session, bucket_id: int, selfie: np.ndarray, face_count: int) -> list[tuple[IndexedPhoto, float]]:
-    """Photos containing the selfie's face, best match first. face_count comes from match_counts."""
+    """Photos containing the selfie's face, in upload order. face_count comes from match_counts.
+
+    Not best match first: similarity changes a little with every selfie, which would shuffle the guest's photos.
+    """
     index = _bucket_index(db, bucket_id, face_count)
     if len(index.photo_ids) == 0:
         return []
@@ -240,8 +275,7 @@ def match_photos(db: Session, bucket_id: int, selfie: np.ndarray, face_count: in
     for pid, sim in zip(index.photo_ids[keep].tolist(), sims[keep].tolist()):
         if sim > best.get(pid, -1.0):
             best[pid] = sim
-    ranked = sorted(best.items(), key=lambda kv: kv[1], reverse=True)
-    return [(index.photos[pid], sim) for pid, sim in ranked]
+    return [(index.photos[pid], best[pid]) for pid in sorted(best)]
 
 
 def forget_bucket(bucket_id: int) -> None:

@@ -8,12 +8,12 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import faces, services, storage
 from ..db import get_db
-from ..models import Booking, Bucket, Photo, PhotographerProfile, PhotoStatus, User
+from ..models import AccountType, Booking, Bucket, Photo, PhotographerProfile, PhotoStatus, User
 from ..config import get_settings
 from ..schemas import BookingIn, GuestEvent, GuestLinks, GuestLinksIn, GuestMatch, GuestMatchResult, GuestPhotoLinks
 
@@ -41,27 +41,19 @@ def _live_bucket(db: Session, slug: str) -> tuple[Bucket, PhotographerProfile]:
         .where(Bucket.slug == slug)
     ).first()
     if row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "This link does not exist. Check it with your photographer.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This link does not exist. Check it with the person who sent it.")
     bucket, active, profile = row
     if not active or profile is None:
         raise HTTPException(status.HTTP_410_GONE, "This gallery is no longer available.")
     if services.bucket_expires_at(bucket, profile) <= datetime.now(timezone.utc):
-        raise HTTPException(status.HTTP_410_GONE, "This gallery link has expired. Ask your photographer for a new one.")
+        raise HTTPException(status.HTTP_410_GONE, "This gallery link has expired. Ask the person who sent it for a new one.")
     return bucket, profile
 
 
 @router.get("/{slug}", response_model=GuestEvent)
 def event(slug: str, db: Session = Depends(get_db)):
     bucket, profile = _live_bucket(db, slug)
-    count = db.scalar(
-        select(func.count(Photo.id)).where(Photo.bucket_id == bucket.id, Photo.status == PhotoStatus.ready)
-    )
-    return GuestEvent(
-        name=bucket.name,
-        event_date=bucket.event_date,
-        photo_count=count or 0,
-        branding=services.guest_branding(profile),
-    )
+    return services.guest_event(db, bucket, profile)
 
 
 @router.post("/{slug}/match", response_model=GuestMatchResult)
@@ -90,7 +82,7 @@ async def match(slug: str, selfie: UploadFile = File(...), db: Session = Depends
         raise embedded
     face_count, still_processing = counted
 
-    ranked = await run_in_threadpool(services.match_photos, db, bucket.id, embedded, face_count)
+    found = await run_in_threadpool(services.match_photos, db, bucket.id, embedded, face_count)
     matches = [
         GuestMatch(
             id=p.id,
@@ -100,7 +92,7 @@ async def match(slug: str, selfie: UploadFile = File(...), db: Session = Depends
             height=p.height,
             similarity=round(sim, 3),
         )
-        for i, (p, sim) in enumerate(ranked)
+        for i, (p, sim) in enumerate(found)
     ]
     return GuestMatchResult(matches=matches, still_processing=still_processing)
 
@@ -135,7 +127,9 @@ def links(slug: str, body: GuestLinksIn, db: Session = Depends(get_db)):
 
 @router.post("/{slug}/booking", status_code=201)
 def book(slug: str, body: BookingIn, db: Session = Depends(get_db)):
-    bucket, _ = _live_bucket(db, slug)
+    bucket, profile = _live_bucket(db, slug)
+    if profile.account_type == AccountType.individual:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "This gallery does not take bookings")
     if body.website:  # honeypot
         return {"ok": True}
     if not body.email and not body.phone:

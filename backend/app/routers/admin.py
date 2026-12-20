@@ -7,6 +7,7 @@ from ..db import get_db
 from ..deps import require_admin
 from .. import requeue, services, upload_sessions
 from ..models import (
+    AccountType,
     Bucket,
     Enquiry,
     Payment,
@@ -63,6 +64,7 @@ def _photographer_out(db: Session, user: User) -> PhotographerOut:
         is_active=user.is_active,
         must_change_password=user.must_change_password,
         created_at=user.created_at,
+        account_type=p.account_type,
         studio_name=p.studio_name,
         contact_name=p.contact_name,
         phone=p.phone,
@@ -115,10 +117,11 @@ def create_photographer(body: PhotographerCreate, db: Session = Depends(get_db))
     temp = generate_temp_password()
     user = User(email=body.email.lower(), password_hash=hash_password(temp), role=Role.photographer)
     user.profile = PhotographerProfile(
+        account_type=AccountType(body.account_type),
         studio_name=body.studio_name,
         contact_name=body.contact_name,
         phone=body.phone,
-        public_email=body.email.lower(),
+        public_email=body.email.lower() if body.account_type == "studio" else None,
         max_buckets=body.max_buckets if body.max_buckets is not None else s.default_max_buckets,
         max_photos_per_bucket=body.max_photos_per_bucket or s.default_max_photos_per_bucket,
         link_expiry_days=body.link_expiry_days or s.default_link_expiry_days,

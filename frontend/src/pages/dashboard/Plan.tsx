@@ -130,6 +130,14 @@ export default function Plan() {
           )
         })}
       </div>
+      <p className="muted">
+        Face matching is not perfect. It can miss some photos, or show a guest a photo they are not in. We do not refund a plan for missed photos, so test it with your own photos on the
+        free trial before you buy. Read the{' '}
+        <a href="https://clickque.app/refund/" target="_blank" rel="noreferrer">
+          refund policy
+        </a>
+        .
+      </p>
 
       {info.payments.length > 0 && (
         <section className="stack-sm">

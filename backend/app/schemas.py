@@ -1,10 +1,11 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 PlanKey = Literal["free", "event", "solo", "studio", "custom"]
 HEX_COLOR = r"^#[0-9a-fA-F]{6}$"
+AccountKind = Literal["studio", "individual"]
 
 
 class ORM(BaseModel):
@@ -20,6 +21,7 @@ class LoginIn(BaseModel):
 
 
 class SignupIn(BaseModel):
+    account_type: AccountKind = "studio"
     studio_name: str = Field(min_length=1, max_length=120)
     email: EmailStr
     phone: str | None = Field(default=None, max_length=40)
@@ -43,6 +45,7 @@ class UserOut(ORM):
     email: str
     role: str
     must_change_password: bool
+    account_type: str | None  # None: an admin
 
 
 class TokenOut(BaseModel):
@@ -54,6 +57,7 @@ class TokenOut(BaseModel):
 
 
 class ProfileOut(ORM):
+    account_type: str
     studio_name: str
     contact_name: str | None = None
     tagline: str | None = None
@@ -129,6 +133,7 @@ class AdminPayments(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
+    account_type: AccountKind | None = None
     studio_name: str | None = Field(default=None, min_length=1, max_length=120)
     contact_name: str | None = Field(default=None, max_length=120)
     tagline: str | None = Field(default=None, max_length=200)
@@ -149,6 +154,7 @@ class ProfileUpdate(BaseModel):
 
 class PhotographerCreate(BaseModel):
     email: EmailStr
+    account_type: AccountKind = "studio"
     studio_name: str = Field(min_length=1, max_length=120)
     contact_name: str | None = Field(default=None, max_length=120)
     phone: str | None = Field(default=None, max_length=40)
@@ -178,6 +184,7 @@ class PhotographerOut(BaseModel):
     is_active: bool
     must_change_password: bool
     created_at: datetime
+    account_type: str
     studio_name: str
     contact_name: str | None
     phone: str | None
@@ -396,10 +403,84 @@ class BookingOut(ORM):
     bucket_name: str | None = None
 
 
+# ---------- Guest page design ----------
+
+
+class NoteSection(BaseModel):
+    """A heading and a paragraph."""
+
+    kind: Literal["note"]
+    id: str = Field(max_length=20)
+    title: str = Field(default="", max_length=120)
+    text: str = Field(default="", max_length=2000)
+
+
+class DetailRow(BaseModel):
+    label: str = Field(default="", max_length=80)
+    text: str = Field(default="", max_length=200)
+
+
+class DetailsSection(BaseModel):
+    """Rows such as "Reception" and "7 pm, Grand Hall"."""
+
+    kind: Literal["details"]
+    id: str = Field(max_length=20)
+    title: str = Field(default="", max_length=120)
+    rows: list[DetailRow] = Field(default=[], max_length=12)
+
+
+class PhotosSection(BaseModel):
+    """A few photos everyone with the link can see, without a selfie."""
+
+    kind: Literal["photos"]
+    id: str = Field(max_length=20)
+    title: str = Field(default="", max_length=120)
+    photo_ids: list[int] = Field(default=[], max_length=8)
+
+
+Section = Annotated[NoteSection | DetailsSection | PhotosSection, Field(discriminator="kind")]
+
+
+class Crop(BaseModel):
+    """Which part of a photo its frame shows. x and y work like CSS object-position, so any frame shape stays filled."""
+
+    x: float = Field(default=50, ge=0, le=100)
+    y: float = Field(default=50, ge=0, le=100)
+    zoom: float = Field(default=1, ge=1, le=3)  # 1: as much of the photo as the frame can hold
+
+
+class Design(BaseModel):
+    """How one event's guest page looks. The templates are drawn in frontend/src/pages/guest/templates.css."""
+
+    template: Literal["classic", "marigold", "palace", "editorial", "midnight", "letter"] = "classic"
+    accent: str | None = Field(default=None, pattern=HEX_COLOR)  # None: the template's own color
+    heading: str | None = Field(default=None, max_length=160)  # None: the event's name
+    message: str | None = Field(default=None, max_length=300)  # None: the standard line about selfies
+    cover_photo_id: int | None = None
+    cover_crop: Crop = Crop()
+    phone_cover_photo_id: int | None = None  # None: phones show cover_photo_id too
+    phone_cover_crop: Crop = Crop()  # for either photo: the frame on phones has its own shape
+    show_date: bool = True
+    show_count: bool = True
+    show_owner: bool = True  # a studio's booking buttons and contacts, or "Shared by" for an individual
+    sections: list[Section] = Field(default=[], max_length=10)
+
+    def photo_ids(self) -> set[int]:
+        return {i for s in self.sections if s.kind == "photos" for i in s.photo_ids}
+
+    def cover_ids(self) -> set[int]:
+        return {i for i in (self.cover_photo_id, self.phone_cover_photo_id) if i}
+
+
+class PhotoUrl(BaseModel):
+    url: str
+
+
 # ---------- Guest ----------
 
 
 class GuestBranding(BaseModel):
+    account_type: str
     studio_name: str
     tagline: str | None
     phone: str | None
@@ -415,6 +496,10 @@ class GuestEvent(BaseModel):
     event_date: str | None
     photo_count: int
     branding: GuestBranding
+    design: Design
+    cover_url: str | None
+    phone_cover_url: str | None  # None: phones show cover_url
+    photo_urls: dict[int, str]  # thumbnails of the photos the design shows to everyone
 
 
 class GuestMatch(BaseModel):

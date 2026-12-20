@@ -3,6 +3,7 @@ import secrets
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     DateTime,
@@ -31,6 +32,11 @@ def new_slug() -> str:
 class Role(str, enum.Enum):
     admin = "admin"
     photographer = "photographer"
+
+
+class AccountType(str, enum.Enum):
+    studio = "studio"  # a photography business: guests see its brand and can book it
+    individual = "individual"  # someone sharing their own event: guests see a name at most
 
 
 class PhotoStatus(str, enum.Enum):
@@ -70,6 +76,10 @@ class User(Base):
         back_populates="user", uselist=False, cascade="all, delete-orphan"
     )
 
+    @property
+    def account_type(self) -> AccountType | None:
+        return self.profile.account_type if self.profile else None  # None: an admin
+
 
 class PhotographerProfile(Base):
     """Branding plus the admin-controlled configuration for one photographer."""
@@ -79,8 +89,12 @@ class PhotographerProfile(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("clickque_users.id", ondelete="CASCADE"), unique=True)
 
+    account_type: Mapped[AccountType] = mapped_column(
+        Enum(AccountType, native_enum=False, length=20), default=AccountType.studio
+    )
+
     # Branding (editable by the photographer)
-    studio_name: Mapped[str] = mapped_column(String(120))
+    studio_name: Mapped[str] = mapped_column(String(120))  # an individual's own name
     contact_name: Mapped[str | None] = mapped_column(String(120))
     tagline: Mapped[str | None] = mapped_column(String(200))
     phone: Mapped[str | None] = mapped_column(String(40))
@@ -113,6 +127,7 @@ class Bucket(Base):
     name: Mapped[str] = mapped_column(String(160))
     event_date: Mapped[str | None] = mapped_column(String(20))
     slug: Mapped[str] = mapped_column(String(32), unique=True, index=True, default=new_slug)
+    design: Mapped[dict | None] = mapped_column(JSON)  # schemas.Design; None: the Classic template as it comes
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     photos: Mapped[list["Photo"]] = relationship(back_populates="bucket", cascade="all, delete-orphan")
@@ -267,6 +282,7 @@ class Enquiry(Base):
 
 
 __all__ = [
+    "AccountType",
     "Role",
     "PhotoStatus",
     "PaymentStatus",
