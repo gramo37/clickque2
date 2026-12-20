@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     dodo_payments_webhook_key: str = ""
     dodo_products: str = ""  # "event_once:pdt_...,solo_monthly:pdt_...", printed by scripts/create_dodo_products.py
 
-    # Emails (mailer.py). Only the Lambda sends any so far: warnings before photos are deleted (cleanup.py).
+    # Emails (mailer.py). Only the cleanup Lambda sends any so far: warnings before photos are deleted (cleanup.py).
     resend_api_key: str = ""
     email_from: str = "ClickQue <support@clickque.app>"  # its domain must be verified in Resend
     support_email: str = "support@clickque.app"
@@ -85,6 +85,9 @@ API_ENV = {
 
 # The photo-processing Lambda touches the database and the bucket, and its sweep sends to the queue.
 LAMBDA_ENV = ("database_url", "r2_account_id", "r2_access_key_id", "r2_secret_access_key", "r2_bucket", "sqs_queue_url")
+
+# The cleanup Lambda. Without RESEND_API_KEY it runs, but warns nobody and so deletes nothing.
+CLEANUP_ENV = ("database_url", "frontend_url", "r2_account_id", "r2_access_key_id", "r2_secret_access_key", "r2_bucket")
 
 
 class MissingEnvError(RuntimeError):

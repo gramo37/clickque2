@@ -48,7 +48,8 @@ def _live_bucket(db: Session, slug: str) -> tuple[Bucket, PhotographerProfile]:
     if bucket.photos_deleted_at is not None:
         services.forget_bucket(bucket.id)  # its face signatures may still be in memory
         raise HTTPException(status.HTTP_410_GONE, "The photos in this gallery have been deleted.")
-    if services.bucket_expires_at(bucket, profile) <= datetime.now(timezone.utc):
+    expires = services.bucket_expires_at(bucket, profile)
+    if expires is not None and expires <= datetime.now(timezone.utc):
         raise HTTPException(status.HTTP_410_GONE, "This gallery link has expired. Ask the person who sent it for a new one.")
     return bucket, profile
 

@@ -90,7 +90,7 @@ export default function Buckets() {
                     <span className="badge badge-danger">Link expired</span>
                   ) : (
                     <span className="badge">
-                      <Clock size={12} /> Link live until {formatDate(b.expires_at)}
+                      <Clock size={12} /> {b.expires_at ? `Link live until ${formatDate(b.expires_at)}` : `Link lasts ${plural(b.link_days, 'day')} from first upload`}
                     </span>
                   )}
                   {b.pending_count > 0 && <span className="badge badge-warning">Processing {b.pending_count.toLocaleString()}</span>}

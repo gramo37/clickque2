@@ -287,7 +287,8 @@ class BucketOut(BaseModel):
     slug: str
     share_url: str
     created_at: datetime
-    expires_at: datetime
+    expires_at: datetime | None  # None: nothing uploaded yet
+    link_days: int  # how long the link works from the first upload
     is_expired: bool
     deletes_at: datetime | None  # its photos, because the plan ended
     photos_deleted_at: datetime | None

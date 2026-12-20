@@ -55,7 +55,7 @@ export interface PhotosStackProps extends StackProps {
  *   browser PUT to R2 -> API confirm -> SQS queue -> Lambda (thumbnails + faces) -> R2 + database
  *                                       3 failed tries -> dead-letter queue
  *   every few minutes: schedule -> Lambda sweep -> queues uploads whose confirm never arrived
- *   every few hours: schedule -> Lambda cleanup -> warns, then deletes photos 30 days after a plan ends
+ *   every few hours: schedule -> cleanup Lambda -> warns, then deletes photos 30 days after a plan ends
  *
  * R2 cannot notify SQS, which is why the API queues each upload and the sweep catches the rest.
  * Attach the managed policy to whatever identity the API server runs as (EC2 instance role or an IAM user).
@@ -94,15 +94,18 @@ export class PhotosStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
     });
 
+    const asset = {
+      file: 'Dockerfile.lambda',
+      platform: Platform.LINUX_ARM64,
+      // Keep the virtualenv, local databases and secrets out of the asset (cdk.out) and the build.
+      exclude: ['.venv', 'models', '**/__pycache__', '*.db', '.env', '.env.*'],
+    };
+    const backend = path.join(__dirname, '..', '..', 'backend');
+
     const processor = new lambda.DockerImageFunction(this, 'Processor', {
       functionName: 'clickque-photo-processor',
       description: 'Makes web copies and thumbnails of event photos and indexes their faces',
-      code: lambda.DockerImageCode.fromImageAsset(path.join(__dirname, '..', '..', 'backend'), {
-        file: 'Dockerfile.lambda',
-        platform: Platform.LINUX_ARM64,
-        // Keep the virtualenv, local databases and secrets out of the asset (cdk.out) and the build.
-        exclude: ['.venv', 'models', '**/__pycache__', '*.db', '.env', '.env.*'],
-      }),
+      code: lambda.DockerImageCode.fromImageAsset(backend, asset),
       architecture: lambda.Architecture.ARM_64,
       memorySize: cfg.memoryMb,
       timeout: Duration.seconds(cfg.timeoutSeconds),
@@ -113,27 +116,11 @@ export class PhotosStack extends Stack {
       DATABASE_URL: cfg.databaseUrlParameter,
       R2_ACCESS_KEY_ID: r2.accessKeyIdParameter,
       R2_SECRET_ACCESS_KEY: r2.secretAccessKeyParameter,
-      ...(cleanup.enabled && { RESEND_API_KEY: cleanup.resendApiKeyParameter }),
     };
-    // Secrets are read from SSM when a container starts (lambda_handler._load_secrets), never put in the environment here.
-    processor.addEnvironment(
-      'SECRET_PARAMS',
-      Object.entries(secrets)
-        .map(([name, param]) => `${name}=${param}`)
-        .join(','),
-    );
+    this.giveSecrets(processor, secrets);
     processor.addEnvironment('R2_ACCOUNT_ID', r2.accountId);
     processor.addEnvironment('R2_BUCKET', r2.bucket);
     processor.addEnvironment('SQS_QUEUE_URL', queue.queueUrl);
-
-    processor.addToRolePolicy(
-      new iam.PolicyStatement({
-        actions: ['ssm:GetParameters'],
-        resources: Object.values(secrets).map((param) =>
-          this.formatArn({ service: 'ssm', resource: 'parameter', resourceName: param.replace(/^\//, '') }),
-        ),
-      }),
-    );
     queue.grantSendMessages(processor); // the sweep queues photos
 
     processor.addEventSource(
@@ -150,13 +137,35 @@ export class PhotosStack extends Stack {
       targets: [new targets.LambdaFunction(processor, { event: events.RuleTargetInput.fromObject({ sweep: true }) })],
     });
 
+    // ---------- Cleanup Lambda ----------
+
     if (cleanup.enabled) {
-      processor.addEnvironment('FRONTEND_URL', props.appUrl);
-      processor.addEnvironment('EMAIL_FROM', cleanup.emailFrom);
+      // The same image with another entry point. Its own function, so that a missing Resend key or a long
+      // deletion cannot hold up photo processing.
+      const cleaner = new lambda.DockerImageFunction(this, 'Cleaner', {
+        functionName: 'clickque-cleanup',
+        description: 'Warns about and deletes photos 30 days after a plan ends',
+        code: lambda.DockerImageCode.fromImageAsset(backend, { ...asset, cmd: ['app.cleanup_handler.handler'] }),
+        architecture: lambda.Architecture.ARM_64,
+        memorySize: 512,
+        timeout: Duration.minutes(10),
+        environment: {
+          R2_ACCOUNT_ID: r2.accountId,
+          R2_BUCKET: r2.bucket,
+          FRONTEND_URL: props.appUrl,
+          EMAIL_FROM: cleanup.emailFrom,
+        },
+        logGroup: new logs.LogGroup(this, 'CleanerLogs', {
+          logGroupName: '/aws/lambda/clickque-cleanup',
+          retention: logs.RetentionDays.ONE_MONTH,
+          removalPolicy: RemovalPolicy.DESTROY,
+        }),
+      });
+      this.giveSecrets(cleaner, { ...secrets, RESEND_API_KEY: cleanup.resendApiKeyParameter });
       new events.Rule(this, 'Cleanup', {
         description: 'Warns about and deletes photos whose plan ended',
         schedule: events.Schedule.rate(Duration.hours(cleanup.everyHours)),
-        targets: [new targets.LambdaFunction(processor, { event: events.RuleTargetInput.fromObject({ cleanup: true }) })],
+        targets: [new targets.LambdaFunction(cleaner)],
       });
     }
 
@@ -175,5 +184,23 @@ export class PhotosStack extends Stack {
     new CfnOutput(this, 'QueueUrl', { value: queue.queueUrl, description: 'Set as SQS_QUEUE_URL in the API .env' });
     new CfnOutput(this, 'DeadLetterQueueUrl', { value: deadLetters.queueUrl });
     new CfnOutput(this, 'ProcessorFunctionName', { value: processor.functionName });
+  }
+
+  /** Let a function read secrets from SSM when a container starts (app/lambda_secrets.py). They never go in its environment here. */
+  private giveSecrets(fn: lambda.Function, secrets: Record<string, string>) {
+    fn.addEnvironment(
+      'SECRET_PARAMS',
+      Object.entries(secrets)
+        .map(([name, param]) => `${name}=${param}`)
+        .join(','),
+    );
+    fn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['ssm:GetParameters'],
+        resources: Object.values(secrets).map((param) =>
+          this.formatArn({ service: 'ssm', resource: 'parameter', resourceName: param.replace(/^\//, '') }),
+        ),
+      }),
+    );
   }
 }

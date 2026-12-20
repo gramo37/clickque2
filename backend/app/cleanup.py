@@ -1,6 +1,6 @@
 """Deletes an event's photos and face signatures 30 days after the plan that covered it ended.
 
-Run every few hours by the Lambda (lambda_handler.py). For each event with photos whose plan has ended:
+Run every few hours by its own Lambda (cleanup_handler.py). For each event with photos whose plan has ended:
 
   1. Email the photographer, and set `deletion_due_at` to 30 days from then.
   2. Email again in the last 7 days.

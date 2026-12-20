@@ -132,7 +132,9 @@ export interface Bucket {
   slug: string
   share_url: string
   created_at: string
-  expires_at: string
+  /** Null until the first upload, which starts the link's days. */
+  expires_at: string | null
+  link_days: number
   is_expired: boolean
   /** When its photos will be deleted because the plan ended. Null: not planned. */
   deletes_at: string | null

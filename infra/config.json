@@ -26,8 +26,8 @@
       "sweepMinutes": 10
     },
     "cleanup": {
-      "_note": "Deletes photos 30 days after a plan ends, after two warning emails (README > Deleting photos after a plan ends). Turn on only once Script.sql has run and the Resend key is in SSM: the Lambda cannot start without it.",
-      "enabled": false,
+      "_note": "Deletes photos 30 days after a plan ends, after two warning emails (README > Deleting photos after a plan ends). Turn on only once Script.sql has run and the Resend key is in SSM: the cleanup Lambda cannot start without it.",
+      "enabled": true,
       "everyHours": 6,
       "resendApiKeyParameter": "/clickque/resend-api-key",
       "emailFrom": "ClickQue <support@clickque.app>"

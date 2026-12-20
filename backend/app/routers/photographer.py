@@ -322,6 +322,8 @@ def start_uploads(
     for photo, name in photos:
         photo.original_key = storage.upload_key(bucket.id, photo.id, uuid.uuid4().hex, name)
     photos = [photo for photo, _ in photos]
+    if bucket.first_photo_at is None:
+        bucket.first_photo_at = datetime.now(timezone.utc)
     db.commit()
     return [
         UploadTarget(

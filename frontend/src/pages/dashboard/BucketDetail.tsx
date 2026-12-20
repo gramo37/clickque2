@@ -593,7 +593,7 @@ function SharePanel({ bucket, studio }: { bucket: Bucket; studio?: string }) {
       ) : bucket.is_expired ? (
         <div className="alert alert-error">This link expired on {formatDate(bucket.expires_at)}. Contact ClickQue to extend it.</div>
       ) : (
-        <div className="subtle">Link works until {formatDate(bucket.expires_at)}</div>
+        <div className="subtle">{bucket.expires_at ? `Link works until ${formatDate(bucket.expires_at)}` : `Link works for ${plural(bucket.link_days, 'day')} from your first upload`}</div>
       )}
       <div className="qr-box">{qr ? <img src={qr} alt={`QR code for ${bucket.name}`} /> : <Skeleton height={200} width={200} />}</div>
       <div className="copy-field">

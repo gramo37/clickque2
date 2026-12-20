@@ -38,7 +38,7 @@ Shipped: bulk upload to a bucket per event, QR and link per bucket, selfie match
 
 Not shipped yet (say "coming soon" if shown at all): reel generated from a guest's photos with the studio's branding at the end; email notifications to photographers.
 
-Offer (confirmed by the founder, 2026-12-18): a new account gets a free trial of one event, up to 1,000 photos or 10 GB, with a 30-day gallery link. Public prices: Single event ₹499 (50 GB, online 3 months), Solo ₹599 per month or ₹4,999 per year (100 GB), Studio ₹1,199 per month or ₹9,999 per year (300 GB). They are in `clickque.app/index.html`, `backend/app/plans.py` and `frontend/src/lib/plans.ts`. Plans are set up by hand and do not renew automatically.
+Offer (confirmed by the founder, 2026-12-18): a new account gets a free trial of one event, up to 1,000 photos or 10 GB, with a gallery link that works for 30 days from the first upload. Public prices: Single event ₹499 (50 GB, online 60 days from the first upload; changed from 3 months on 2026-12-20), Solo ₹599 per month or ₹4,999 per year (100 GB), Studio ₹1,199 per month or ₹9,999 per year (300 GB). They are in `clickque.app/index.html`, `backend/app/plans.py` and `frontend/src/lib/plans.ts`. Plans are set up by hand and do not renew automatically.
 
 ## Brand Commitments
 

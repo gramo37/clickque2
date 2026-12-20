@@ -113,7 +113,7 @@ export default function Plan() {
                   <Check size={18} aria-hidden /> {limits.max_storage_gb} GB storage
                 </li>
                 <li>
-                  <Check size={18} aria-hidden /> Galleries online for {plan === 'event' ? '3 months' : '1 year'}
+                  <Check size={18} aria-hidden /> Galleries online for {plan === 'event' ? '60 days' : '1 year'} from the first upload
                 </li>
               </ul>
               {note && <p className="subtle">{note}</p>}

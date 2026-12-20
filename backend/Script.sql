@@ -210,4 +210,9 @@ ALTER TABLE clickque_buckets ADD COLUMN IF NOT EXISTS deletion_due_at TIMESTAMP 
 ALTER TABLE clickque_buckets ADD COLUMN IF NOT EXISTS deletion_reminded_at TIMESTAMP WITH TIME ZONE;
 ALTER TABLE clickque_buckets ADD COLUMN IF NOT EXISTS photos_deleted_at TIMESTAMP WITH TIME ZONE;
 
+-- 2026-12-20: a gallery link's days count from the first upload, not from when the event was created
+ALTER TABLE clickque_buckets ADD COLUMN IF NOT EXISTS first_photo_at TIMESTAMP WITH TIME ZONE;
+UPDATE clickque_buckets b SET first_photo_at = (SELECT MIN(p.created_at) FROM clickque_photos p WHERE p.bucket_id = b.id)
+    WHERE b.first_photo_at IS NULL;
+
 COMMIT;

@@ -4,7 +4,6 @@ Each SQS message is {"photo_id": 123}, sent by the API when an upload is confirm
 the sweep. Processing (app/processing.py): web copy + thumbnail to R2, faces to the database.
 The sweep ({"sweep": true}, from an EventBridge schedule) queues uploads whose confirmation was lost:
 photos live in Cloudflare R2, which cannot notify SQS by itself (app/requeue.py).
-The cleanup ({"cleanup": true}, from its own schedule) deletes photos 30 days after a plan ends (app/cleanup.py).
 
 A photo that fails cleanly (unreadable file, ...) is marked `failed` and its message is done.
 Only crashes (timeout, out of memory) and database outages make SQS retry the message;
@@ -13,38 +12,21 @@ after 3 tries it goes to the dead-letter queue.
 
 import json
 import logging
-import os
 from datetime import datetime, timezone
 
 log = logging.getLogger("clickque.lambda")
 log.setLevel(logging.INFO)
 
 
-def _load_secrets() -> None:
-    """Read secrets from SSM Parameter Store once per container, before the app reads settings.
+from . import lambda_secrets  # noqa: E402
 
-    SECRET_PARAMS maps variables to parameter names: "DATABASE_URL=/clickque/database-url,R2_SECRET_ACCESS_KEY=..."
-    """
-    pairs = [p.split("=", 1) for p in os.environ.get("SECRET_PARAMS", "").split(",") if "=" in p]
-    wanted = {name.strip(): var.strip() for var, name in pairs if not os.environ.get(var.strip())}
-    if not wanted:
-        return
-    import boto3
-
-    res = boto3.client("ssm").get_parameters(Names=list(wanted), WithDecryption=True)
-    if res.get("InvalidParameters"):
-        raise RuntimeError(f"SSM parameters not found: {', '.join(res['InvalidParameters'])}")
-    for param in res["Parameters"]:
-        os.environ[wanted[param["Name"]]] = param["Value"]
-
-
-_load_secrets()
+lambda_secrets.load()
 
 from .config import LAMBDA_ENV, check_env  # noqa: E402
 
 check_env(LAMBDA_ENV)  # fail the container's init, not each photo
 
-from . import cleanup, faces, requeue  # noqa: E402  (settings must see DATABASE_URL first)
+from . import faces, requeue  # noqa: E402  (settings must see DATABASE_URL first)
 from .db import SessionLocal  # noqa: E402
 from .models import Photo, PhotoStatus  # noqa: E402
 from .processing import process_photo  # noqa: E402
@@ -69,11 +51,6 @@ def handler(event, context):
         with SessionLocal() as db:
             result = requeue.sweep(db)
         log.info("sweep: %s", result)
-        return result
-    if event.get("cleanup"):
-        with SessionLocal() as db:
-            result = cleanup.run(db, lambda: context.get_remaining_time_in_millis() / 1000)
-        log.info("cleanup: %s", result)
         return result
     failures = []
     for record in event.get("Records", []):

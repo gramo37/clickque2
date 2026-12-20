@@ -17,7 +17,7 @@ class Plan:
     max_buckets: int
     max_photos_per_bucket: int
     max_storage_gb: int
-    link_expiry_days: int
+    link_expiry_days: int  # counted from the first upload to each event (retention.py)
     prices: dict[str, str]  # billing period -> price as shown to people
     paise: dict[str, int]  # billing period -> the same price, as charged
 
@@ -26,7 +26,7 @@ UNLIMITED_BUCKETS = 10_000  # the most the admin form accepts
 
 PLANS = {
     "free": Plan("Free trial", 1, 1_000, 10, 30, {}, {}),
-    "event": Plan("Single event", 1, 50_000, 50, 90, {"once": "₹499 per event"}, {"once": 499_00}),
+    "event": Plan("Single event", 1, 50_000, 50, 60, {"once": "₹499 per event"}, {"once": 499_00}),
     "solo": Plan(
         "Solo", UNLIMITED_BUCKETS, 50_000, 100, 365,
         {"monthly": "₹599 per month", "yearly": "₹4,999 per year"}, {"monthly": 599_00, "yearly": 4_999_00},

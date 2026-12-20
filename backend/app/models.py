@@ -128,6 +128,8 @@ class Bucket(Base):
     event_date: Mapped[str | None] = mapped_column(String(20))
     slug: Mapped[str] = mapped_column(String(32), unique=True, index=True, default=new_slug)
     design: Mapped[dict | None] = mapped_column(JSON)  # schemas.Design; None: the Classic template as it comes
+    # When its first upload started: the gallery link's days count from here. Deleting photos does not reset it.
+    first_photo_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Deletion after the plan ends (cleanup.py). Emptied again when the plan is renewed.
     deletion_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the date in the first warning
     deletion_reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

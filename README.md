@@ -130,7 +130,7 @@ server: anyone could get a plan with a test card.
 
 The photos and face signatures of an event are deleted 30 days after the plan covering it ends, unless it is renewed
 (`backend/app/cleanup.py`, dates in `retention.py`). Solo and Studio end on their end date; the free event and Single event
-end with their gallery link. Plans you set without an end date never end. The Lambda runs it every 6 hours:
+end with their gallery link, 30 and 60 days after the first upload to the event. Plans you set without an end date never end. Its own Lambda, `clickque-cleanup`, runs it every 6 hours:
 
 1. The plan has ended: email the photographer. The 30 days count from this email.
 2. At least 7 days before the date: a second email.
@@ -139,14 +139,14 @@ end with their gallery link. Plans you set without an end date never end. The La
 An email Resend does not accept is tried again on the next run and the deletion waits for it. Resend accepting an email does
 not mean it arrived: check the bounces in its dashboard. Renewing cancels the deletion.
 
-It is off until you switch it on. **Once on, everyone whose plan has already ended gets the first email**:
+It is switched on in `infra/config.json` (`photos.cleanup.enabled`). **Once on, everyone whose plan has already ended gets the first email**. Setting it up from scratch:
 
 1. Run `backend/Script.sql` on the database, then publish the API.
 2. In [Resend](https://resend.com), verify the domain clickque.app (DNS records in Cloudflare) and create an API key that can only send.
 3. `aws ssm put-parameter --region ap-south-1 --name /clickque/resend-api-key --type SecureString --value "<key>"`
 4. In `infra/config.json` set `photos.cleanup.enabled` to `true`, then `npm run deploy:photos`.
 
-Logs: `cleanup:` lines in the Lambda's log group.
+Logs: CloudWatch log group `/aws/lambda/clickque-cleanup` (ap-south-1).
 
 ## Deploying
 
