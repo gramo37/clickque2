@@ -1,6 +1,6 @@
-import { CalendarCheck, CreditCard, Cpu, Images, Inbox, LogOut, Palette, ShieldCheck, UploadCloud, UserRound, Users } from 'lucide-react'
+import { CalendarCheck, CreditCard, Cpu, Images, Inbox, KeyRound, LogOut, Palette, ShieldCheck, UploadCloud, UserRound, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 
 type NavItem = { to: string; label: string; icon: ReactNode; end?: boolean }
@@ -67,6 +67,9 @@ export default function Shell({ variant }: { variant: 'admin' | 'photographer' }
           </nav>
           <div className="topbar-end">
             <span className="subtle hide-mobile">{user?.email}</span>
+            <Link className="icon-btn" to="/change-password" aria-label="Change password" title="Change password">
+              <KeyRound size={18} />
+            </Link>
             <button className="icon-btn" onClick={logout} aria-label="Sign out" title="Sign out">
               <LogOut size={18} />
             </button>

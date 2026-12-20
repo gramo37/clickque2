@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Logo } from '../components/Shell'
-import { ErrorNote, Field } from '../components/ui'
+import { ErrorNote, Field, useToast } from '../components/ui'
 import { api, errorText } from '../lib/api'
 import { homeFor, useAuth } from '../lib/auth'
 import type { User } from '../lib/types'
@@ -9,6 +9,7 @@ import type { User } from '../lib/types'
 export default function ChangePassword() {
   const { user, setUser, logout } = useAuth()
   const navigate = useNavigate()
+  const toast = useToast()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -25,6 +26,7 @@ export default function ChangePassword() {
     try {
       const u = await api<User>('/api/auth/change-password', { body: { current_password: current, new_password: next } })
       setUser(u)
+      toast('Password changed')
       navigate(homeFor(u), { replace: true })
     } catch (err) {
       setError(errorText(err))
@@ -40,7 +42,7 @@ export default function ChangePassword() {
         <div className="stack-sm">
           <h1>{forced ? 'Set your password' : 'Change password'}</h1>
           <p className="muted">
-            {forced ? 'You signed in with a temporary password. Choose your own to continue.' : 'Choose a new password.'}
+            {forced ? 'You signed in with a temporary password. Choose your own to continue.' : `For ${user?.email}`}
           </p>
         </div>
         <ErrorNote error={error} />
@@ -48,17 +50,23 @@ export default function ChangePassword() {
           <input id="cur" className="input" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
         </Field>
         <Field label="New password" hint="At least 8 characters" htmlFor="new">
-          <input id="new" className="input" type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} />
+          <input id="new" className="input" type="password" autoComplete="new-password" required maxLength={72} value={next} onChange={(e) => setNext(e.target.value)} />
         </Field>
         <Field label="Confirm new password" htmlFor="confirm">
-          <input id="confirm" className="input" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <input id="confirm" className="input" type="password" autoComplete="new-password" required maxLength={72} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
         <button className="btn btn-primary btn-block" disabled={busy}>
           {busy ? 'Saving…' : 'Save password'}
         </button>
-        <button type="button" className="btn btn-ghost btn-block" onClick={logout}>
-          Sign out
-        </button>
+        {forced || !user ? (
+          <button type="button" className="btn btn-ghost btn-block" onClick={logout}>
+            Sign out
+          </button>
+        ) : (
+          <Link className="btn btn-ghost btn-block" to={homeFor(user)}>
+            Cancel
+          </Link>
+        )}
       </form>
     </div>
   )
