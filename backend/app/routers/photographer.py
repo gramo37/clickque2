@@ -40,6 +40,11 @@ ALLOWED_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 LOGO_MAX_BYTES = 2 * 1024 * 1024
 
 
+def _check_not_deleted(bucket: Bucket) -> None:
+    if bucket.photos_deleted_at is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The photos in this bucket were deleted after your plan ended. Create a new bucket.")
+
+
 def _own_bucket(db: Session, user: User, bucket_id: int) -> Bucket:
     bucket = db.get(Bucket, bucket_id)
     if bucket is None or bucket.photographer_id != user.id:
@@ -240,6 +245,7 @@ def start_upload_session(
 ):
     bucket = _own_bucket(db, user, bucket_id)
     # Refuse the whole upload now, rather than halfway through it.
+    _check_not_deleted(bucket)
     services.check_room(db, user.profile, bucket.id, body.files_total, body.bytes_total)
     session = UploadSession(
         photographer_id=user.id,
@@ -291,6 +297,7 @@ def start_uploads(
         if session.bucket_id != bucket.id:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "This upload belongs to another bucket")
         session_id = session.id
+    _check_not_deleted(bucket)
     services.check_room(db, _lock_profile(db, user), bucket.id, len(body.files), sum(f.size for f in body.files))
     photos = []
     for f in body.files:

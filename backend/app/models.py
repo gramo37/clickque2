@@ -128,6 +128,10 @@ class Bucket(Base):
     event_date: Mapped[str | None] = mapped_column(String(20))
     slug: Mapped[str] = mapped_column(String(32), unique=True, index=True, default=new_slug)
     design: Mapped[dict | None] = mapped_column(JSON)  # schemas.Design; None: the Classic template as it comes
+    # Deletion after the plan ends (cleanup.py). Emptied again when the plan is renewed.
+    deletion_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the date in the first warning
+    deletion_reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    photos_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     photos: Mapped[list["Photo"]] = relationship(back_populates="bucket", cascade="all, delete-orphan")

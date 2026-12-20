@@ -583,7 +583,14 @@ function SharePanel({ bucket, studio }: { bucket: Bucket; studio?: string }) {
         <h2>Share with guests</h2>
         <p className="muted">Guests open this link, take a selfie and get their photos.</p>
       </div>
-      {bucket.is_expired ? (
+      {bucket.deletes_at && (
+        <div className="alert alert-warning">
+          Your plan has ended, so we will delete these photos on {formatDate(bucket.deletes_at)}. <Link to="/dashboard/plan">Choose Solo or Studio</Link> before then to keep them.
+        </div>
+      )}
+      {bucket.photos_deleted_at ? (
+        <div className="alert alert-error">We deleted these photos on {formatDate(bucket.photos_deleted_at)}, because the plan ended.</div>
+      ) : bucket.is_expired ? (
         <div className="alert alert-error">This link expired on {formatDate(bucket.expires_at)}. Contact ClickQue to extend it.</div>
       ) : (
         <div className="subtle">Link works until {formatDate(bucket.expires_at)}</div>

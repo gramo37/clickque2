@@ -37,5 +37,7 @@ new PhotosStack(app, 'ClickQue-Photos', {
   env: { account, region: config.photos.region },
   processing: config.photos.processing,
   r2: config.photos.r2,
+  cleanup: config.photos.cleanup,
+  appUrl: `https://${config.app.host}`,
   description: 'ClickQue event photos: processing queue + Lambda for photos in Cloudflare R2, API access policy',
 });

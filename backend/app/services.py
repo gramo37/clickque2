@@ -13,18 +13,8 @@ from . import faces, storage
 from .config import get_settings
 from .models import AccountType, Bucket, Face, Photo, PhotographerProfile, PhotoStatus
 from .plans import GB
+from .retention import aware, bucket_expires_at, deletes_at
 from .schemas import BucketOut, Design, GuestBranding, GuestEvent, ProfileOut
-
-
-def aware(dt: datetime) -> datetime:
-    # SQLite returns naive datetimes; treat them as UTC.
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-
-
-def bucket_expires_at(bucket: Bucket, profile: PhotographerProfile) -> datetime:
-    # Computed from the photographer's current setting, so when the admin
-    # changes link expiry it applies to existing links too.
-    return aware(bucket.created_at) + timedelta(days=profile.link_expiry_days)
 
 
 def share_url(slug: str) -> str:
@@ -67,7 +57,8 @@ def plan_ended(profile: PhotographerProfile) -> bool:
 
 
 def check_plan_active(profile: PhotographerProfile) -> None:
-    """After a paid period, existing galleries stay up until their links expire, but nothing new can be added."""
+    """After a paid period nothing new can be added. Existing galleries stay up until their links expire or cleanup.py
+    deletes their photos, whichever comes first."""
     if plan_ended(profile):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "Your plan has ended. Renew it on the Plan page to add events and photos."
@@ -177,6 +168,8 @@ def bucket_out(db: Session, bucket: Bucket, profile: PhotographerProfile, counts
         created_at=aware(bucket.created_at),
         expires_at=expires,
         is_expired=expires <= datetime.now(timezone.utc),
+        deletes_at=deletes_at(bucket, profile),
+        photos_deleted_at=bucket.photos_deleted_at,
         photo_count=counts["photo"],
         ready_count=counts["ready"],
         pending_count=counts["pending"],

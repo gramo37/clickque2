@@ -30,9 +30,22 @@ export interface R2Config {
   secretAccessKeyParameter: string;
 }
 
+/** Deletes photos 30 days after a plan ends, after two warning emails (backend/app/cleanup.py). */
+export interface CleanupConfig {
+  enabled: boolean;
+  everyHours: number;
+  /** SSM SecureString holding the Resend API key, created by hand. Must exist before `enabled` is true. */
+  resendApiKeyParameter: string;
+  /** Sender of the emails. Its domain must be verified in Resend. */
+  emailFrom: string;
+}
+
 export interface PhotosStackProps extends StackProps {
   processing: ProcessingConfig;
   r2: R2Config;
+  cleanup: CleanupConfig;
+  /** Base URL of the app, for links in emails. */
+  appUrl: string;
 }
 
 /**
@@ -42,6 +55,7 @@ export interface PhotosStackProps extends StackProps {
  *   browser PUT to R2 -> API confirm -> SQS queue -> Lambda (thumbnails + faces) -> R2 + database
  *                                       3 failed tries -> dead-letter queue
  *   every few minutes: schedule -> Lambda sweep -> queues uploads whose confirm never arrived
+ *   every few hours: schedule -> Lambda cleanup -> warns, then deletes photos 30 days after a plan ends
  *
  * R2 cannot notify SQS, which is why the API queues each upload and the sweep catches the rest.
  * Attach the managed policy to whatever identity the API server runs as (EC2 instance role or an IAM user).
@@ -51,6 +65,7 @@ export class PhotosStack extends Stack {
     super(scope, id, props);
     const cfg = props.processing;
     const r2 = props.r2;
+    const cleanup = props.cleanup;
 
     // ---------- Processing queue ----------
 
@@ -98,6 +113,7 @@ export class PhotosStack extends Stack {
       DATABASE_URL: cfg.databaseUrlParameter,
       R2_ACCESS_KEY_ID: r2.accessKeyIdParameter,
       R2_SECRET_ACCESS_KEY: r2.secretAccessKeyParameter,
+      ...(cleanup.enabled && { RESEND_API_KEY: cleanup.resendApiKeyParameter }),
     };
     // Secrets are read from SSM when a container starts (lambda_handler._load_secrets), never put in the environment here.
     processor.addEnvironment(
@@ -133,6 +149,16 @@ export class PhotosStack extends Stack {
       schedule: events.Schedule.rate(Duration.minutes(cfg.sweepMinutes)),
       targets: [new targets.LambdaFunction(processor, { event: events.RuleTargetInput.fromObject({ sweep: true }) })],
     });
+
+    if (cleanup.enabled) {
+      processor.addEnvironment('FRONTEND_URL', props.appUrl);
+      processor.addEnvironment('EMAIL_FROM', cleanup.emailFrom);
+      new events.Rule(this, 'Cleanup', {
+        description: 'Warns about and deletes photos whose plan ended',
+        schedule: events.Schedule.rate(Duration.hours(cleanup.everyHours)),
+        targets: [new targets.LambdaFunction(processor, { event: events.RuleTargetInput.fromObject({ cleanup: true }) })],
+      });
+    }
 
     // ---------- API access ----------
 

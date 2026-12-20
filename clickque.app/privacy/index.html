@@ -84,7 +84,7 @@
             <h2>In short</h2>
             <ul>
               <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><span>We use your selfie for one search and do not save it.</span></li>
-              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><span>We store a face signature for every face in event photos, until the photos are deleted or you ask us to remove yours.</span></li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><span>We store a face signature for every face in event photos, until the photos are deleted or you ask us to remove yours. Photos are deleted 30 days after the host's plan ends, unless they renew it.</span></li>
               <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><span>We do not sell your data, show ads or train AI models on your photos.</span></li>
               <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><span>To see, correct or delete your data, write to <a href="mailto:support@clickque.app">support@clickque.app</a>.</span></li>
             </ul>
@@ -167,6 +167,7 @@
               <li>To pass booking requests to the studio they were sent to.</li>
               <li>To run host accounts and give support.</li>
               <li>To take payment for plans, set them up and give refunds.</li>
+              <li>To email hosts about their account, such as a warning before we delete photos.</li>
               <li>To reply when you contact us.</li>
               <li>To keep ClickQue secure and fix problems.</li>
             </ul>
@@ -195,6 +196,7 @@
                 <tr><th scope="row">Amazon Web Services</th><td>Runs our servers and photo processing in Mumbai, India.</td></tr>
                 <tr><th scope="row">Supabase</th><td>Hosts our database in Sydney, Australia. It holds accounts, event details, face signatures, booking requests, payment records and enquiries.</td></tr>
                 <tr><th scope="row">Dodo Payments</th><td>Takes online payments for plans and sends refunds. Guests' data, photos and face signatures are never sent to it.</td></tr>
+                <tr><th scope="row">Resend</th><td>Sends our emails to hosts, from the United States. It receives the host's name and email address, and what the email says, such as event names.</td></tr>
               </tbody>
             </table>
             <p>Dodo Payments is the legal seller for online payments, so it also decides how it uses the details you give it. See <a href="https://dodopayments.com/legal/privacy-policy" target="_blank" rel="noopener">its privacy policy</a>.</p>
@@ -204,7 +206,7 @@
 
           <section id="where" aria-labelledby="where-h">
             <h2 id="where-h">Where it is kept</h2>
-            <p>Data is processed in India and Australia, and Cloudflare may store or deliver photos from other countries. Dodo Payments may handle payment details in other countries. If you use ClickQue, your data may be held outside the country you live in. We follow any limits the Indian government sets on transfers to particular countries.</p>
+            <p>Data is processed in India and Australia, our emails are sent through the United States, and Cloudflare may store or deliver photos from other countries. Dodo Payments may handle payment details in other countries. If you use ClickQue, your data may be held outside the country you live in. We follow any limits the Indian government sets on transfers to particular countries.</p>
           </section>
 
           <section id="keep" aria-labelledby="keep-h">
@@ -213,14 +215,15 @@
               <thead><tr><th scope="col">Data</th><th scope="col">Kept until</th></tr></thead>
               <tbody>
                 <tr><th scope="row">Selfies</th><td>Not kept. They are discarded when the search ends.</td></tr>
-                <tr><th scope="row">Event photos and face signatures</th><td>The host deletes the photo or the event, the account is closed, or we act on a removal request.</td></tr>
+                <tr><th scope="row">Event photos and face signatures</th><td>30 days after the host's plan ends, if they do not renew it. Sooner if the host deletes the photo or the event, the account is closed, or we act on a removal request.</td></tr>
                 <tr><th scope="row">Booking requests and account profiles</th><td>The host's account is closed.</td></tr>
                 <tr><th scope="row">Payment records</th><td>The host's account is closed, or later if tax or accounting law requires it. Dodo Payments keeps its own records.</td></tr>
                 <tr><th scope="row">Support messages</th><td>We have solved the problem and no longer need them for our records, or you ask us to delete them.</td></tr>
                 <tr><th scope="row">Enquiries and plan requests</th><td>We no longer need them to reply and set up your plan, or you ask us to delete them.</td></tr>
               </tbody>
             </table>
-            <p>Gallery links stop working on the expiry date set for the gallery. This closes the gallery to guests. It does not delete the photos or face signatures.</p>
+            <p>Gallery links stop working on the expiry date set for the gallery. This closes the gallery to guests. It does not delete the photos or face signatures straight away.</p>
+            <p>When a host's plan ends and is not renewed, we email them at least twice, then permanently delete the photos and face signatures 30 days after it ended, or 30 days after the first email if that was sent later. A single event and the free event end when their gallery link expires. The <a href="/terms/#deletion">terms</a> have the details.</p>
             <p>Hosts can ask us to close their account by writing to <a href="mailto:support@clickque.app">support@clickque.app</a>. We delete the account, its events, photos and face signatures within 30 days.</p>
           </section>
 

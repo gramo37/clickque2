@@ -41,7 +41,7 @@ export default function Buckets() {
       {profile && profile.max_storage_gb !== null && <PlanCard profile={profile} photos={buckets?.reduce((n, b) => n + b.photo_count, 0) ?? 0} full={atLimit || ended} />}
       {ended && (
         <div className="alert alert-warning" style={{ marginBottom: 16 }}>
-          Your plan ended on {formatDate(profile?.plan_ends_at)}. Galleries stay online until their links expire. <Link to="/dashboard/plan">Renew your plan</Link> to add events and photos.
+          Your plan ended on {formatDate(profile?.plan_ends_at)}. We delete your photos 30 days after a plan ends. <Link to="/dashboard/plan">Renew your plan</Link> to keep them and to add events and photos.
         </div>
       )}
       {atLimit && !ended && profile?.plan !== 'free' && (
@@ -83,7 +83,10 @@ export default function Buckets() {
                   {b.event_date && <span>· {formatDate(b.event_date)}</span>}
                 </div>
                 <div className="row">
-                  {b.is_expired ? (
+                  {b.deletes_at && <span className="badge badge-danger">Photos deleted on {formatDate(b.deletes_at)}</span>}
+                  {b.photos_deleted_at ? (
+                    <span className="badge">Photos deleted</span>
+                  ) : b.is_expired ? (
                     <span className="badge badge-danger">Link expired</span>
                   ) : (
                     <span className="badge">

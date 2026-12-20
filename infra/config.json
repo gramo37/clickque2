@@ -25,6 +25,13 @@
       "databaseUrlParameter": "/clickque/database-url",
       "sweepMinutes": 10
     },
+    "cleanup": {
+      "_note": "Deletes photos 30 days after a plan ends, after two warning emails (README > Deleting photos after a plan ends). Turn on only once Script.sql has run and the Resend key is in SSM: the Lambda cannot start without it.",
+      "enabled": false,
+      "everyHours": 6,
+      "resendApiKeyParameter": "/clickque/resend-api-key",
+      "emailFrom": "ClickQue <support@clickque.app>"
+    },
     "r2": {
       "_note": "Create the bucket and an R2 API token (Object Read & Write, this bucket only) in Cloudflare, store the token's keys in these SSM SecureStrings, and set the bucket's CORS policy (README > Cloudflare R2).",
       "accountId": "ed5bb85eafc56b5cc176954eb80a80f5",

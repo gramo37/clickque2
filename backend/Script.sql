@@ -205,4 +205,9 @@ ALTER TABLE clickque_payments ADD COLUMN IF NOT EXISTS error TEXT;
 ALTER TABLE clickque_photographer_profiles ADD COLUMN IF NOT EXISTS account_type VARCHAR(20) NOT NULL DEFAULT 'studio';
 ALTER TABLE clickque_buckets ADD COLUMN IF NOT EXISTS design JSON;
 
+-- 2026-12-20: photos are deleted 30 days after the plan ends, with two warnings by email (app/cleanup.py)
+ALTER TABLE clickque_buckets ADD COLUMN IF NOT EXISTS deletion_due_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE clickque_buckets ADD COLUMN IF NOT EXISTS deletion_reminded_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE clickque_buckets ADD COLUMN IF NOT EXISTS photos_deleted_at TIMESTAMP WITH TIME ZONE;
+
 COMMIT;

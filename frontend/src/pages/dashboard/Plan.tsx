@@ -82,7 +82,7 @@ export default function Plan() {
         </div>
       </div>
       {info.test_mode && <div className="alert alert-warning plan-note">Payments are in test mode. Use a test card; no money is taken.</div>}
-      {ended && <div className="alert alert-warning plan-note">Your galleries stay online until their links expire. Choose a plan to add events and photos again.</div>}
+      {ended && <div className="alert alert-warning plan-note">We delete your photos 30 days after a plan ends. Choose a plan to keep them and to add events and photos again.</div>}
       <ErrorNote error={error} />
 
       <div className="plan-grid">
@@ -130,6 +130,10 @@ export default function Plan() {
           )
         })}
       </div>
+      <p className="muted">
+        We delete photos and face signatures 30 days after a plan ends, and email you twice before we do. A single event and the free event end with their gallery link. Renew, or choose Solo or
+        Studio, to keep the photos.
+      </p>
       <p className="muted">
         Face matching is not perfect. It can miss some photos, or show a guest a photo they are not in. We do not refund a plan for missed photos, so test it with your own photos on the
         free trial before you buy. Read the{' '}

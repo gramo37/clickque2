@@ -41,6 +41,11 @@ class Settings(BaseSettings):
     dodo_payments_webhook_key: str = ""
     dodo_products: str = ""  # "event_once:pdt_...,solo_monthly:pdt_...", printed by scripts/create_dodo_products.py
 
+    # Emails (mailer.py). Only the Lambda sends any so far: warnings before photos are deleted (cleanup.py).
+    resend_api_key: str = ""
+    email_from: str = "ClickQue <support@clickque.app>"  # its domain must be verified in Resend
+    support_email: str = "support@clickque.app"
+
     # Defaults applied to newly created photographers
     default_max_buckets: int = 5
     default_max_photos_per_bucket: int = 5000

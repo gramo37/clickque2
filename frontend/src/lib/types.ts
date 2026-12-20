@@ -134,6 +134,9 @@ export interface Bucket {
   created_at: string
   expires_at: string
   is_expired: boolean
+  /** When its photos will be deleted because the plan ended. Null: not planned. */
+  deletes_at: string | null
+  photos_deleted_at: string | null
   photo_count: number
   ready_count: number
   pending_count: number

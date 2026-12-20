@@ -289,6 +289,8 @@ class BucketOut(BaseModel):
     created_at: datetime
     expires_at: datetime
     is_expired: bool
+    deletes_at: datetime | None  # its photos, because the plan ended
+    photos_deleted_at: datetime | None
     photo_count: int
     ready_count: int
     pending_count: int

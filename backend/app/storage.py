@@ -5,6 +5,7 @@ credentials used for SQS. Browsers never get credentials, only short-lived presi
 Guest views and downloads come straight from R2, which charges nothing for data out.
 """
 
+from collections.abc import Callable
 from functools import lru_cache
 
 import boto3
@@ -101,10 +102,18 @@ def object_exists(key: str) -> bool:
         raise
 
 
-def delete_prefix(prefix: str) -> None:
+def delete_prefix(prefix: str, keep_going: Callable[[], bool] = lambda: True) -> bool:
+    """Delete every file under a prefix. False if keep_going() stopped it before the end."""
     paginator = client().get_paginator("list_objects_v2")
     for page in paginator.paginate(Bucket=bucket_name(), Prefix=prefix):
+        if not keep_going():
+            return False
         delete_keys([o["Key"] for o in page.get("Contents", [])])
+    return True
+
+
+def has_files(prefix: str) -> bool:
+    return client().list_objects_v2(Bucket=bucket_name(), Prefix=prefix, MaxKeys=1).get("KeyCount", 0) > 0
 
 
 def delete_keys(keys: list[str]) -> None:
