@@ -7,7 +7,7 @@
     <meta name="theme-color" content="#fdf6e7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1b1812" media="(prefers-color-scheme: dark)" />
     <title>ClickQue · Every guest finds their photos with one selfie</title>
-    <meta name="description" content="Upload your event photos once and share one QR code. Every guest takes a selfie and gets only the photos they are in, on a gallery with your studio's branding." />
+    <meta name="description" content="Upload your event photos once and share one QR code. Every guest takes a selfie and gets only the photos they are in. For photographers, and for anyone sharing their own event." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/tokens.css" />
     <link rel="stylesheet" href="/site.css" />
@@ -36,7 +36,8 @@
         <a href="/" class="brand" aria-label="ClickQue home"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg>ClickQue</a>
         <nav class="nav-links" aria-label="Main">
           <a href="#how">How it works</a>
-          <a href="#studio">Your branding</a>
+          <a href="#studio">For photographers</a>
+          <a href="#own-event">Your own event</a>
           <a href="#privacy">Privacy</a>
           <a href="#pricing">Pricing</a>
           <a href="#questions">Questions</a>
@@ -50,9 +51,9 @@
       <section class="hero" aria-labelledby="hero-title">
         <div class="wrap hero-copy">
           <h1 id="hero-title">Every guest finds their photos with one selfie</h1>
-          <p class="lede">Upload the whole wedding once and share one QR code. Each guest gets only the photos they are in, on a gallery with your studio's name and a Book button.</p>
+          <p class="lede">Upload the whole event once and share one QR code. Each guest gets only the photos they are in. Made for photographers delivering to clients, and for anyone sharing their own event.</p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="https://app.clickque.app/signup">Deliver your first event free<svg class="i" aria-hidden="true"><use href="#i-arrow" /></svg></a>
+            <a class="btn btn-primary" href="https://app.clickque.app/signup">Share your first event free<svg class="i" aria-hidden="true"><use href="#i-arrow" /></svg></a>
             <a class="btn" href="#how">See how it works</a>
           </div>
           <p class="fine">One event, up to 1,000 photos or 10 GB. No card needed.</p>
@@ -110,7 +111,7 @@
         <div class="wrap">
           <div class="section-head">
             <h2 id="problem-title">A Drive link makes every guest scroll through everyone</h2>
-            <p>They give up after a few minutes and message you for "just my photos". Your best work gets buried, and nobody remembers who took it.</p>
+            <p>They give up after a few minutes and message you for "just my photos". If you are a photographer, your best work gets buried too, and nobody remembers who took it.</p>
           </div>
           <div class="versus">
             <div class="side">
@@ -172,7 +173,7 @@
                 </div>
               </div>
               <h3>2. Share one QR code</h3>
-              <p>Print it on the table cards or send the link to the family group. It opens a gallery with your branding.</p>
+              <p>Print it on the table cards or send the link to the family group. It opens your event's own page, in the design you choose.</p>
             </li>
             <li class="step">
               <div class="step-view" aria-hidden="true">
@@ -218,8 +219,8 @@
 
           <div>
             <div class="section-head">
-              <h2 id="studio-title">The gallery is yours, not ours</h2>
-              <p>Guests see your studio from the first screen to the last download.</p>
+              <h2 id="studio-title">For photographers, the gallery is yours, not ours</h2>
+              <p>With a studio account, guests see your studio from the first screen to the last download.</p>
             </div>
             <ul class="ticks">
               <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><div><strong>Your logo, colour and contact details</strong><span>Set them once and every gallery uses them.</span></div></li>
@@ -232,11 +233,45 @@
         </div>
       </section>
 
+      <section id="own-event" class="section section-tint" aria-labelledby="own-title">
+        <div class="wrap studio">
+          <div>
+            <div class="section-head">
+              <h2 id="own-title">Not a photographer? Share your own event</h2>
+              <p>Put the photos from your wedding, birthday or family trip in one place, and let everyone find the ones they are in.</p>
+            </div>
+            <ul class="ticks">
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><div><strong>Nothing to sell, nothing to brand</strong><span>An individual account has no studio name, contact details or Book button.</span></div></li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><div><strong>You decide if guests see your name</strong><span>Show "Shared by" with your name, or leave it out.</span></div></li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><div><strong>A page that suits the event</strong><span>Pick one of six designs, then add a cover photo, a note or the schedule.</span></div></li>
+              <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg><div><strong>Pay for one event, if you pay at all</strong><span>The first is free up to 1,000 photos or 10 GB. A bigger one is ₹499.</span></div></li>
+            </ul>
+            <a class="btn own-cta" href="https://app.clickque.app/signup">Share your event free<svg class="i" aria-hidden="true"><use href="#i-arrow" /></svg></a>
+          </div>
+          <div class="studio-demo" aria-hidden="true">
+            <div class="phone">
+              <div class="phone-screen">
+                <div class="phone-studio">
+                  <span><strong>Meera's 60th birthday</strong><small>412 photos</small></span>
+                </div>
+                <div class="pane pane-selfie">
+                  <img class="selfie" src="/img/p4.jpg" alt="" loading="lazy" width="180" height="180" />
+                  <strong>Find your photos</strong>
+                  <p>Take a selfie and we will show the photos you are in.</p>
+                  <span class="phone-btn"><svg class="i"><use href="#i-camera" /></svg>Take a selfie</span>
+                  <small class="shared-by">Shared by Kavya</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section id="privacy" class="section night" aria-labelledby="privacy-title">
         <div class="wrap night-inner">
           <div>
             <h2 id="privacy-title">A selfie is for searching, not for keeping</h2>
-            <p>Families trust you with their wedding. Here is what ClickQue does with their faces, in plain words.</p>
+            <p>Your guests trust you with their photos. Here is what ClickQue does with their faces, in plain words.</p>
             <a class="btn" href="/privacy/">Read the privacy policy</a>
           </div>
           <dl>
@@ -252,7 +287,7 @@
         <div class="wrap">
           <div class="section-head">
             <h2 id="pricing-title">Start free, pay when you need more</h2>
-            <p>Every plan includes face search, your studio's branding and the Book button. There is no charge per guest or per search.</p>
+            <p>Every plan works for photographers and for your own events, with face search and six page designs. Studio accounts also get their branding and a Book button. There is no charge per guest or per search.</p>
           </div>
 
           <div class="trial">
@@ -262,7 +297,7 @@
               <ul>
                 <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>No card needed</li>
                 <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Full-resolution downloads</li>
-                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Your own branding</li>
+                <li><svg class="i" aria-hidden="true"><use href="#i-check" /></svg>Six page designs</li>
               </ul>
             </div>
             <a class="btn" href="https://app.clickque.app/signup">Start free trial<svg class="i" aria-hidden="true"><use href="#i-arrow" /></svg></a>
@@ -320,21 +355,29 @@
               <a class="btn btn-block" href="https://app.clickque.app/signup?plan=studio&amp;billing=yearly" data-plan="studio">Choose Studio</a>
             </article>
           </div>
-          <p class="plans-note">Prices are in Indian rupees. Photo counts assume about 10 MB per photo. Choose a plan and we write to you to arrange payment. Plans do not renew or charge you automatically.</p>
+          <p class="plans-note">Prices are in Indian rupees. Photo counts assume about 10 MB per photo. You pay online through Dodo Payments, and any tax is shown before you pay. Plans do not renew or charge you automatically.</p>
         </div>
       </section>
 
       <section id="questions" class="section" aria-labelledby="questions-title">
         <div class="wrap faq">
-          <h2 id="questions-title">Questions photographers ask</h2>
+          <h2 id="questions-title">Questions people ask</h2>
           <div>
             <details open>
               <summary>Do guests need an app or an account?<svg class="i" aria-hidden="true"><use href="#i-down" /></svg></summary>
               <p>No. The QR code or link opens in the phone's browser. They take a selfie or choose one from their gallery, and their photos appear.</p>
             </details>
             <details>
+              <summary>Can I use ClickQue if I am not a photographer?<svg class="i" aria-hidden="true"><use href="#i-down" /></svg></summary>
+              <p>Yes. Choose Individual when you sign up, and share photos of your own event. Guests see no contact details or Book button. If a photographer took the photos, check that they are happy for you to share them.</p>
+            </details>
+            <details>
+              <summary>Which plan do I need for my own event?<svg class="i" aria-hidden="true"><use href="#i-down" /></svg></summary>
+              <p>Start with the free event. If you have more than 1,000 photos or 10 GB, or want the gallery online for longer than 30 days, Single event is enough. Solo and Studio suit people who share events all year. They differ in price and storage, and any account can choose either.</p>
+            </details>
+            <details>
               <summary>How do I get an account?<svg class="i" aria-hidden="true"><use href="#i-down" /></svg></summary>
-              <p><a href="https://app.clickque.app/signup">Create one</a> with your studio name, email and a password. It takes a minute, and your free event is ready to fill straight away.</p>
+              <p><a href="https://app.clickque.app/signup">Create one</a> with your name or studio name, your email and a password. It takes a minute, and your free event is ready to fill straight away.</p>
             </details>
             <details>
               <summary>What if the search misses a photo?<svg class="i" aria-hidden="true"><use href="#i-down" /></svg></summary>
@@ -358,7 +401,7 @@
       <div class="wrap footer-inner">
         <div>
           <a href="/" class="brand" aria-label="ClickQue home"><svg class="mark" aria-hidden="true"><use href="#mark" /></svg>ClickQue</a>
-          <p>Photo delivery for wedding and event photographers. Made in Pune, India.</p>
+          <p>Event photo sharing for photographers, and for anyone with an event of their own. Made in Pune, India.</p>
           <h2 class="footer-help">Have questions?</h2>
           <a class="btn" href="https://wa.me/917875594848?text=Hi%2C%20I%20have%20a%20question%20about%20ClickQue." target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-chat" /></svg>Customer support on WhatsApp</a>
           <h2 class="footer-help">Follow us</h2>

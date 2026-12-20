@@ -263,6 +263,7 @@ svg {
   font-size: 15px;
   font-weight: 550;
   text-decoration: none;
+  white-space: nowrap;
   transition: background-color 150ms ease-out;
 }
 
@@ -276,7 +277,7 @@ svg {
   }
 }
 
-@media (min-width: 880px) {
+@media (min-width: 1100px) {
   .nav-links {
     display: flex;
     gap: 4px;
@@ -998,6 +999,16 @@ svg {
 
 .ticks span {
   color: var(--text-2);
+}
+
+.own-cta {
+  margin-top: 32px;
+}
+
+.pane .shared-by {
+  margin-top: 12px;
+  color: var(--text-3);
+  font-size: 12px;
 }
 
 .soon {
